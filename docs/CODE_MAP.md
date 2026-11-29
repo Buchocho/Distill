@@ -1,7 +1,7 @@
 # Distill: code map
 
 Author: Maduabuchi Ogugua Dibiaezue
-Last updated: 16 Nov 2026, step 7 (screen redesigns: sign in, group, receipts tab; branded loading screens, `sumBlock`, `validateCorrections`, `keepCorrections`, Agree waits for receipts in review).
+Last updated: 29 Nov 2026 (E2E_CHECKLIST.md added). Before that: 16 Nov 2026, step 7 (screen redesigns: sign in, group, receipts tab; branded loading screens, `sumBlock`, `validateCorrections`, `keepCorrections`, Agree waits for receipts in review).
 
 This document lists every file in the repository, what it holds and the main functions in it. Use it to find where something lives before changing it. For why a rule exists, see [BUSINESS_RULES.md](BUSINESS_RULES.md). For the tables, see [DATA_MODEL.md](DATA_MODEL.md).
 
@@ -53,6 +53,7 @@ Where to look when something needs changing:
 | `BUSINESS_RULES.md` | Each SPEC.md rule, whether it is built, and the files that enforce it. |
 | `CODE_MAP.md` | This file. |
 | `WORKLOG.md` | One entry per build session: goal, what changed, how it was checked. |
+| `E2E_CHECKLIST.md` | Signed in end to end checks run on the live app, one table per user story, each check naming its SPEC.md rule, with its latest result. |
 | `features/multi-photo-receipt.md` | Proposal for multi photo receipts. Not in the current scope; may come in a future version (SPEC.md sections 7 and 8b). |
 
 ## src/domain: business rules

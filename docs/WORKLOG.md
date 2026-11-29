@@ -436,3 +436,17 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
 - Verified: the app already takes one photo per receipt (the camera and file inputs in `ScanPanel.tsx` accept a single file), so no code change is needed. Unit tests 139 passed.
 - To check by hand: nothing; screens are unchanged.
 
+
+## 2026-11-29: signed in end to end checklist
+
+- Goal: the teacher asks to see testing checks and traceability from requirement to test (Class 2 slides, "Traceability: from requirement to test"). The automated end to end tests only cover signed out access, so signed in flows needed a written checklist with recorded results.
+- Prompts: "include a checklist for different things that should be confirmed in the signed-in end to end tests"; "fill in the completed results from the ones already completed"; "add tests for the favicon, which should fail ... and a test for users leaving and rejoining a group".
+- Changed (documents only, no code):
+  - New `docs/E2E_CHECKLIST.md`: 68 checks in tables by user story (US1 to US9), sign in and access, and leaving, removing and rejoining. Each check names its SPEC.md rule. Results: 31 Pass, 2 Fail, 35 Pending. Passes from 7 to 10 Nov come from the hand checks recorded in this log; passes and the failure dated 29 Nov come from alpha testers.
+  - CODE_MAP lists the new file.
+- Failures found, left open on purpose so they are fixed in view:
+  - E-00-03: signing out on one device also signs out the other. Likely cause: `auth.signOut()` in `src/components/SignOutButton.tsx` uses Supabase's default scope, which ends every session; rule 1a says this device only. Likely fix: `signOut({ scope: "local" })`.
+  - E-00-07: no Distill favicon; the tab shows the default icon from the project setup.
+- Expected to fail when run (from reading the code, not yet tested): rejoining (E-10-07, E-10-09). `joinByToken` in `src/server/services/groups.ts` reuses the same membership row, so the user id is kept, but it overwrites `joined_on` and clears `left_on` and `removed_by`. The first stay is lost: in a period not yet agreed, the rejoiner's share of items bought before they left moves to the others, and who removed them is no longer shown.
+- Verified: documents only. Unit tests 139 passed, type check and lint clean on this commit before the change.
+- Left open: run the 35 pending checks; fix sign out scope, favicon and rejoining; signed in Playwright tests.
