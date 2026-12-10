@@ -13,7 +13,8 @@
  * cents, and the person reviewing sees whether the items match the printed total before saving.
  *
  * Business rules: SPEC.md rules 6 (store, date, total, receipt number, items; an item's price is what was paid
- * after its discount, and the discount is kept for information only; tax lines are items),
+ * after its discount, and the discount is kept for information only; tax lines are items), 6c (quantity,
+ * unit, unit price and brand on every line, added 10 Dec 2026), 6d (purchase time, added 10 Dec 2026),
  * 7 (category, at product type level, from the group's list or a proposed new one), 8 (sum check, edits before
  * saving), 9 (unsorted items never block saving) and 9c (duplicates). Stories US2 and US5.
  * Pure functions. Tests: tests/unit/receipts.test.ts, with sample readings in tests/fixtures.
@@ -41,7 +42,23 @@ export interface ReadItem {
   category: string | null;
   /** How sure the reading was of the price (rule 8a): null clear, "unclear", or "missing". */
   flag: ReadingFlag;
+  /** How many were bought, as text with a point ("2", "0.64"), as the database stores it (rule 6c). */
+  quantity: string;
+  /** "each" for a count, "kg" for a weight (rule 6c). */
+  unit: ItemUnit;
+  /** Price of one unit or one kg as printed, in cents; null when the receipt does not show it (rule 6c). */
+  unitPriceCents: number | null;
+  /** Brand shown on the line, or null (rule 6c). Never used alone for matching. */
+  brand: string | null;
 }
+
+/** How a line is counted (SPEC.md rule 6c): by units, or by weight in kg. Only "each" lines can be split (rule 8c). */
+export type ItemUnit = "each" | "kg";
+
+/** Longest brand name kept. */
+export const BRAND_MAX = 40;
+/** Largest quantity accepted on one line; anything above is a misreading, so the line falls back to 1. */
+export const QUANTITY_MAX = 999;
 
 /** How sure a reading was of a price (SPEC.md rule 8a, added 10 Nov 2026). */
 export type ReadingFlag = "unclear" | "missing" | null;
@@ -53,9 +70,12 @@ export interface Reading {
   purchaseDate: string | null;
   totalCents: number | null;
   items: ReadItem[];
-  /** The reading was unsure of the printed total or the date (rule 8a). */
+  /** The time printed on the receipt as HH:MM, no time zone (rule 6d); null when not printed or unreadable. */
+  purchaseTime: string | null;
+  /** The reading was unsure of the printed total, the date or the time (rule 8a). */
   totalUnclear: boolean;
   dateUnclear: boolean;
+  timeUnclear: boolean;
   /** Tax already inside the item prices, shown for information and never added again (rule 6a); null otherwise. */
   taxIncludedCents: number | null;
 }
@@ -72,6 +92,49 @@ function cleanAmount(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return parseAmount(value.toFixed(2));
   if (typeof value === "string") return parseAmount(value);
   return null;
+}
+
+/**
+ * A quantity from the reading as text with a point and at most three decimals ("2", "0.64"), or
+ * null when it is not a positive number up to QUANTITY_MAX. Kept apart from parseAmount on purpose:
+ * on a receipt "0,640" is a weight of 0.640 kg, while in an amount three digits after a separator
+ * mean thousands (SPEC.md rule 6c).
+ */
+export function parseQuantity(value: unknown): string | null {
+  let t: string;
+  if (typeof value === "number" && Number.isFinite(value)) t = String(value);
+  else if (typeof value === "string") t = value.trim().replace(",", ".");
+  else return null;
+  if (!/^\d{1,3}(\.\d{1,3})?$/.test(t)) return null;
+  const n = Number(t);
+  if (!(n > 0) || n > QUANTITY_MAX) return null;
+  // Same text the database gives back for numeric(8,3) without trailing zeros: "0.640" becomes "0.64".
+  return t.includes(".") ? t.replace(/0+$/, "").replace(/\.$/, "") : String(Number(t));
+}
+
+/** True when the text is a time of day written HH:MM in 24 hour form (SPEC.md rule 6d). */
+export function isClockTime(value: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+/**
+ * Quantity, unit, unit price and brand for one line (SPEC.md rule 6c), from Gemini's answer.
+ * Anything doubtful falls back to "1 each" with no unit price, so a misreading never changes what
+ * is paid or split: the line price stays the only figure that counts. A count must be whole; a
+ * weight must be in kg. A unit price is kept only when printed, never worked out, except that on a
+ * line of one unit the printed price is the unit price (rule 8a, never make up a number).
+ */
+function lineDetails(e: Record<string, unknown>, priceCents: number | null) {
+  const unit: ItemUnit = typeof e.unit === "string" && e.unit.trim().toLowerCase() === "kg" ? "kg" : "each";
+  let quantity = parseQuantity(e.quantity);
+  if (quantity !== null && unit === "each" && !/^\d+$/.test(quantity)) quantity = null;
+  const printedUnitPrice = cleanAmount(e.unit_price);
+  const unitPriceOk = quantity !== null && printedUnitPrice !== null && printedUnitPrice > 0;
+  if (quantity === null) {
+    return { quantity: "1", unit: "each" as ItemUnit, unitPriceCents: priceCents !== null && priceCents > 0 ? priceCents : null };
+  }
+  const unitPriceCents = unitPriceOk ? printedUnitPrice : quantity === "1" && unit === "each" && priceCents !== null && priceCents > 0 ? priceCents : null;
+  return { quantity, unit, unitPriceCents };
 }
 
 /** True when the text is a real calendar date written YYYY-MM-DD. */
@@ -106,18 +169,30 @@ export function parseReading(raw: unknown): Reading {
     // A discount is stored as a positive amount whichever way it was written; zero means none.
     const discount = cleanAmount(e.discount);
     const discountCents = discount === null || discount === 0 ? null : Math.abs(discount);
-    items.push({ name, priceCents: priceCents ?? 0, discountCents, category: cleanText(e.category, CATEGORY_NAME_MAX), flag });
+    items.push({
+      name,
+      priceCents: priceCents ?? 0,
+      discountCents,
+      category: cleanText(e.category, CATEGORY_NAME_MAX),
+      flag,
+      ...lineDetails(e, priceCents),
+      brand: cleanText(e.brand, BRAND_MAX),
+    });
   }
   // No line with a readable price at all: the reading is no use, so the receipt can be retried.
   if (items.every((i) => i.flag === "missing")) throw new Error("Reading has no items");
   const date = cleanText(r.date, 10);
+  const time = cleanText(r.time, 5);
   return {
     storeName: cleanText(r.store, 60),
     receiptNumber: cleanText(r.receipt_number, 60),
     purchaseDate: date && isIsoDate(date) ? date : null,
     totalCents: cleanAmount(r.total),
+    purchaseTime: time && isClockTime(time) ? time : null,
     totalUnclear: r.total_unclear === true,
     dateUnclear: r.date_unclear === true,
+    // A time that is missing counts as unsure, so the review screen asks to check it (rules 6d, 8a).
+    timeUnclear: r.time_unclear === true || !(time && isClockTime(time)),
     // Tax already in the prices is not an item (rule 6a).
     ...reconcileTax(items, cleanAmount(r.total), cleanAmount(r.subtotal), cleanAmount(r.tax_total), r.tax_included === true),
   };
@@ -229,8 +304,13 @@ export function matchCategory(
   return found ? { categoryId: found.id, proposed: null } : { categoryId: null, proposed: name.trim() };
 }
 
-/** One line of the review form as sent when saving. discountCents is information only (rule 6). */
+/**
+ * One line of the review form as sent when saving. discountCents is information only (rule 6).
+ * id is the line's id from the reading; it lets saving keep what the review screen does not edit
+ * (quantity, unit, unit price, brand, rule 6c). Optional so older callers of the API still work.
+ */
 export interface ReviewItem {
+  id?: string;
   name: string;
   priceCents: number;
   discountCents: number | null;

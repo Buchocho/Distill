@@ -476,3 +476,18 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
 - Verified: all 19 migrations (0000 to 0018) applied in order to an empty PostgreSQL 16 database; all 20 tables have Row Level Security on; the new checks refuse a reading with no reader or two readers, a session opened without an expiry, and a send with no receipt. Type check and lint clean; unit tests 139 passed.
 - Not yet applied to Supabase: migration 0018 runs on the next Vercel deploy after this is merged.
 - Next: step A3-3, the reading returns quantity, unit, unit price, brand, purchase time and the store's branch name (contract draft 0.3).
+
+## 2026-12-10: Assignment 3, step A3-3: the reading returns quantities, brand, time and branch
+
+- Goal: each receipt line carries quantity, unit, unit price and brand (SPEC.md rule 6c), and the receipt its purchase time (rule 6d) and the store's own branch name, which OndeVai needs for its store check.
+- Prompts: "What do we need to get started here?", then a photo of a real Continente receipt, then "Start step A3-3".
+- Found on the real receipt (Continente, Vila Nova de Gaia, 29 Nov 2026): the top prints only the company (Modelo Continente Hipermercados) and its head office, the same on every Continente receipt. The branch appears only in the card payment slip, shortened ("CONTINENTE V NV GAIA"). It cannot match OndeVai's store names as the contract stood, and a cash receipt may not show it. Raised with Simeon on 10 Dec; the store check waits for his answer.
+- Changed:
+  - `src/server/integrations/gemini.ts`: the answer format and instructions ask for the store's own name as printed (never the head office), the time next to the receipt's number and date, and each line's quantity, unit, unit price and brand, with the count (2 X 0,89) and weight (0,640 X 1,19) layouts spelled out.
+  - `src/domain/receipts.ts`: `parseReading` keeps the new fields; `parseQuantity` (a weight of "0,640" is 0.64, not thousands) and `isClockTime`. A doubtful quantity falls back to 1 `each`; a unit price is never worked out, except that a line of one unit has its printed price as unit price; a missing time is marked to check.
+  - `src/server/services/receipts.ts`: the reading stores the new fields; saving keeps them by line id (the review screen now sends ids), or by position for API callers.
+  - Save route and review form send the line id; docs/API.md updated.
+  - New fixture `tests/fixtures/reading-continente-gaia.json` from the real receipt; 6 new unit tests.
+- Verified: type check and lint clean; unit tests 145 passed (139 before). The real-receipt fixture adds up to its printed total, 13,53.
+- Not checked yet: a live reading by Gemini with the new instructions. Check by hand on the preview deployment: scan the Gaia receipt and confirm the store reads "CONTINENTE V NV GAIA", the time 20:34 and the banana 0,64 kg.
+- Open: a real receipt with a counted line (the count test is constructed); a cash receipt, to see whether the branch prints; OndeVai's decision on store names.
