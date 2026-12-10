@@ -12,8 +12,8 @@
  *
  * Business rules: SPEC.md rules 6 (what is read; an item's discount is attached to it and its
  * price is what was paid; tax lines are items only when tax is added on top, rule 6a), 6c (quantity,
- * unit, unit price and brand per line), 6d (purchase time), the store's own branch name for the
- * OndeVai store check (rule 33, contract 3.2), 8a (never make up a number: unsure values are
+ * unit, unit price and brand per line), 6d (purchase time), the store's own branch name, sent to
+ * OndeVai as printed for the requester to check (rule 32a, contract 3.2), 8a (never make up a number: unsure values are
  * flagged and unreadable prices left empty, added 10 Nov 2026) and 7 (category at product type level, from the
  * group's list or a proposed new one).
  */

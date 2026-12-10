@@ -535,3 +535,16 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
 - Verified: type check and lint clean; unit tests 172 passed (160 before).
 - Not checked yet: the model's pairings on real receipts and lists. That needs the requests chosen on a receipt, which step A3-8 adds.
 - Left for step A3-8, before any receipt with OndeVai lines is saved: saving must keep each line's request and list item (it rewrites the lines today), Save must stay closed while a line is unsure, and lines for a request must be left out of the unsorted count, the balance and the Agree check (rule 32), or they would block agreeing the period.
+
+## 2026-12-10: contract 0.5, store check removed
+
+- Goal: record OndeVai's agreement to drop the store check and bring every document in line with it.
+- Prompts: "Simeon has agreed, update all the documentation." Simeon's words: "Good for me! You can change the contract and then just send the last version to me".
+- Changed:
+  - `docs/API_CONTRACT.md` replaced by draft 0.5, written from Simeon's 0.4: `storeName` becomes `storeNameAsPrinted` (information only, shown to the requester); `store_unknown`, `store_not_allowed` and the name matching rule removed; sections 5 to 8 updated; Distill's callback path `/connect/ondevai/callback` and the Vercel variable names `ONDEVAI_PARTNER_KEY` and `DISTILL_INBOUND_KEY` confirmed. `allowedStores` stays in OndeVai's request data for information.
+  - SPEC.md: new rule 32a; rules 34 and 43 no longer mention a wrong store; the contract reference points to `docs/API_CONTRACT.md` instead of the Google Doc; A3-3 note updated.
+  - `docs/features/ondevai-integration.md`: new O-store note; refusal examples updated; contract source updated.
+  - `src/server/integrations/gemini.ts` header (comment only), BUSINESS_RULES (rule 32a), CODE_MAP.
+- Verified: type check, lint and unit tests run after the change (no code behaviour changed).
+- Open: Simeon updates his endpoint and example files (`error-store_unknown.json` and `error-store_not_allowed.json` removed, `storeNameAsPrinted` in the three receipt-match examples) before step A3-6 copies them; Render variable names; the contract's final approval date.
+
