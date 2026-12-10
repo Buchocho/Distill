@@ -509,4 +509,5 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
   - SPEC.md (A3-3 checked, A3-4 built, date field removed from section 8b), BUSINESS_RULES, CODE_MAP and API.md.
 - Verified: type check and lint clean; unit tests 157 passed (145 before). The review form was drawn at 375 px with sample data (a weighed banana, three bags of rice) and looked at, closed and with the Split panel open; the preview page used for that was removed.
 - Not checked yet: splitting against the real database and Gemini. To check by hand on the live app: the date and time fields open with a mouse; the Gaia receipt shows "1,195 kg × 1,19 €" under the banana; a receipt with a "2 X" line shows Split, the two new prices add up, each part can take its own category, and after saving each part says "Split from …".
-- Open: no real receipt with a counted line yet; the store name field cuts off long branch names at 375 px.
+- Then, at Maduabuchi's request ("Fix the layout so the full name of the shop shows"): the store name has its own line and wraps, and the printed total moved to the line below with a "Printed total" label. Checked at 375 px with "CONTINENTE V NV GAIA" (one line) and "CONTINENTE BOM DIA CAMPO 24 DE AGOSTO" (two lines), both shown in full.
+- Open: no real receipt with a counted line yet.

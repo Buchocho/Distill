@@ -336,7 +336,12 @@ export function ReviewForm(props: {
     router.refresh();
   }
 
-  // The return draws the details card (date, store and total, paid by, photo), the items, the sum
+  // The store name has its own line and wraps, so a long branch name such as CONTINENTE BOM DIA
+  // CAMPO 24 DE AGOSTO shows in full: OndeVai checks it against its stores (rule 33). Browsers that
+  // cannot size a text box to its content get a line for about every 22 characters.
+  const storeRows = Math.min(3, Math.max(1, Math.ceil(store.length / 22)));
+
+  // The return draws the details card (date and time, store, printed total, paid by, receipt number, photo), the items, the sum
   // check, and Delete and Save (mockup Review receipt v3).
   return (
     <>
@@ -376,9 +381,13 @@ export function ReviewForm(props: {
             {odd || dateDoubt ? (timeDoubt ? "Check the date and the time." : "Check the date.") : "Check the time."}
           </p>
         )}
-        <div className="flex items-baseline gap-3">
-          <input aria-label="Store" value={store} onChange={(e) => setStore(e.target.value)} placeholder="Store name" maxLength={60}
-            className="min-w-0 flex-1 rounded-md bg-transparent text-xl font-extrabold text-paper placeholder:text-grey-400 focus:outline focus:outline-1 focus:outline-sand" />
+        <textarea aria-label="Store" value={store} placeholder="Store name" maxLength={60} rows={storeRows}
+          onChange={(e) => setStore(e.target.value.replace(/\s*\n\s*/g, " "))}
+          onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }}
+          style={{ fieldSizing: "content" } as React.CSSProperties}
+          className="min-h-8 w-full resize-none overflow-hidden rounded-md bg-transparent text-xl font-extrabold leading-tight text-paper [overflow-wrap:anywhere] placeholder:text-grey-400 focus:outline focus:outline-1 focus:outline-sand" />
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-[13px] text-sand">Printed total</span>
           <label className="flex shrink-0 items-baseline text-[26px] font-extrabold tabular-nums">
             <span className="sr-only">Printed total</span>
             {prefix}
