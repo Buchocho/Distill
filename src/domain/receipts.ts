@@ -334,12 +334,14 @@ export interface CorrectionItem {
  * saved later. requirePrice is true when saving, where every price must be a real number (rule 8a).
  */
 function fieldErrors(
-  input: { storeName: string; purchaseDate: string | null; items: readonly CorrectionItem[] },
+  input: { storeName: string; purchaseDate: string | null; purchaseTime?: string | null; items: readonly CorrectionItem[] },
   requirePrice: boolean,
 ): Record<string, string> {
   const errors: Record<string, string> = {};
   if (input.storeName.trim().length > 60) errors.storeName = "Keep the store name under 60 characters.";
   if (input.purchaseDate !== null && !isIsoDate(input.purchaseDate)) errors.purchaseDate = "Check the date.";
+  // The time printed on the receipt, HH:MM (rule 6d); empty is allowed, like the date.
+  if (input.purchaseTime != null && !isClockTime(input.purchaseTime)) errors.purchaseTime = "Check the time.";
   if (input.items.length > MAX_ITEMS) errors.items = `A receipt can have at most ${MAX_ITEMS} items.`;
   input.items.forEach((item, i) => {
     if (item.name.trim().length === 0) errors[`item.${i}`] = "Give the item a name.";
@@ -366,6 +368,7 @@ function fieldErrors(
 export function validateCorrections(input: {
   storeName: string;
   purchaseDate: string | null;
+  purchaseTime?: string | null;
   totalCents: number | null;
   items: readonly CorrectionItem[];
 }) {
@@ -382,7 +385,7 @@ export function validateCorrections(input: {
  * The items must add up to the printed total (rule 8): a receipt that does not add up, or has no
  * total, is refused and stays in review, out of the accounts, until the person corrects it.
  */
-export function validateReview(input: { storeName: string; purchaseDate: string | null; totalCents: number | null; items: readonly ReviewItem[] }) {
+export function validateReview(input: { storeName: string; purchaseDate: string | null; purchaseTime?: string | null; totalCents: number | null; items: readonly ReviewItem[] }) {
   const errors = fieldErrors(input, true);
   if (input.items.length === 0) errors.items = "A receipt needs at least one item.";
   // Only when every price is a usable number: a bad price already has its own message.

@@ -23,7 +23,8 @@
 import "server-only";
 import { and, asc, count, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
-import { categories, categoryChanges, groups, items, ledgers, readings, receiptPhotos, receipts, users } from "@/server/db/schema";
+import { categories, categoryChanges, groups, itemChanges, items, ledgers, readings, receiptPhotos, receipts, users } from "@/server/db/schema";
+import { canSplit, splitLine } from "@/domain/lines";
 import { categoryKey, findDuplicate, isTaxLine, readingBlockedBy, matchCategory, parseReading, type ReviewItem, shownStatus, spreadTax, validateCorrections, validateReview } from "@/domain/receipts";
 import { GeminiBusyError, readReceiptPhotos } from "@/server/integrations/gemini";
 import { createUploadLink, deletePhotos, downloadPhoto, photoPath, viewLink } from "@/server/integrations/storage";
@@ -344,9 +345,12 @@ export interface CorrectionsInput {
   storeName: string;
   receiptNumber: string | null;
   purchaseDate: string | null;
+  /** The time printed on the receipt, HH:MM, or null (rule 6d). Optional for older callers. */
+  purchaseTime?: string | null;
   totalCents: number | null;
   totalUnclear: boolean;
   dateUnclear: boolean;
+  timeUnclear?: boolean;
   items: CorrectionInput[];
 }
 
@@ -393,10 +397,13 @@ export async function keepCorrections(userId: string, receiptId: string, input: 
         storeName: input.storeName.trim() || null,
         receiptNumber: input.receiptNumber?.trim() || null,
         purchaseDate: input.purchaseDate,
+        // Older callers that send no time leave the stored one as it is (rule 6d).
+        ...(input.purchaseTime !== undefined ? { purchaseTime: input.purchaseTime } : {}),
         totalCents: input.totalCents,
         // A value the person has checked loses its mark for good, on this device and any other.
         totalUnclear: input.totalUnclear,
         dateUnclear: input.dateUnclear,
+        ...(input.timeUnclear !== undefined ? { timeUnclear: input.timeUnclear } : {}),
       })
       .where(and(eq(receipts.id, receiptId), eq(receipts.status, "ready")));
     // The lines are the ones the reading made: corrected in place, so their ids and order hold.
@@ -418,6 +425,64 @@ export async function keepCorrections(userId: string, receiptId: string, input: 
 }
 
 /**
+ * Splits one line of a receipt in review into two items by quantity (SPEC.md rule 8c, decided
+ * 10 Dec 2026): `count` units move to a new line placed just below, the rest stay. Each part keeps
+ * the name, brand, unit price and category, and can then be given its own category, so units of one
+ * line that belong to different people are shared correctly while every item still follows one
+ * rule (rule 13). The two prices always add up to the original, so the sum check does not move.
+ *
+ * Only the person who scanned the receipt (rule 4), only before it is saved, and only a line
+ * counted in whole units with a price (no weights, rule 8c). A part split again stays linked to
+ * the first line, so its history names the whole original line. Returns the new line's id.
+ */
+export async function splitItem(userId: string, itemId: string, count: number) {
+  if (!UUID.test(itemId)) throw new ServiceError("not_found", "Item not found.");
+  const [line] = await db.select().from(items).where(eq(items.id, itemId));
+  if (!line) throw new ServiceError("not_found", "Item not found.");
+  const receipt = await receiptForMember(userId, line.receiptId);
+  assertOwnReceipt(receipt, userId);
+  await assertCurrentMember(userId, receipt.groupId);
+  if (receipt.status !== "ready") throw new ServiceError("invalid", "Lines can only be split before the receipt is saved.");
+  if (line.readingFlag === "missing" || !canSplit(line)) throw new ServiceError("invalid", "This line cannot be split.");
+  if (!Number.isInteger(count) || count < 1 || count > Number(line.quantity) - 1) {
+    throw new ServiceError("invalid", "Check how many go to the new line.", { count: `Choose 1 to ${Number(line.quantity) - 1}.` });
+  }
+  const parts = splitLine(line, count);
+
+  return db.transaction(async (tx) => {
+    // Make room just below the line, so the new part sits next to it on the screen.
+    await tx
+      .update(items)
+      .set({ position: sql`${items.position} + 1` })
+      .where(and(eq(items.receiptId, line.receiptId), sql`${items.position} > ${line.position}`));
+    await tx
+      .update(items)
+      .set({ quantity: parts.kept.quantity, priceCents: parts.kept.priceCents, discountCents: parts.kept.discountCents, updatedBy: userId, updatedAt: new Date() })
+      .where(eq(items.id, line.id));
+    const [created] = await tx
+      .insert(items)
+      .values({
+        receiptId: line.receiptId,
+        position: line.position + 1,
+        name: line.name,
+        brand: line.brand,
+        unit: line.unit,
+        unitPriceCents: line.unitPriceCents,
+        quantity: parts.moved.quantity,
+        priceCents: parts.moved.priceCents,
+        discountCents: parts.moved.discountCents,
+        categoryId: line.categoryId,
+        proposedCategory: line.proposedCategory,
+        readingFlag: line.readingFlag,
+        splitFromItemId: line.splitFromItemId ?? line.id,
+        updatedBy: userId,
+      })
+      .returning({ id: items.id });
+    return { itemId: created.id, kept: parts.kept, moved: parts.moved };
+  });
+}
+
+/**
  * Quantity, unit, unit price and brand to keep for a saved line (SPEC.md rule 6c). A line the
  * reading did not make (only possible through the API) is 1 "each" with no unit price or brand.
  */
@@ -432,6 +497,8 @@ export interface SaveReceiptInput {
   storeName: string;
   receiptNumber: string | null;
   purchaseDate: string | null;
+  /** The time printed on the receipt, HH:MM, or null (rule 6d). Left as read when not sent. */
+  purchaseTime?: string | null;
   totalCents: number | null;
   items: ReviewItem[];
 }
@@ -484,10 +551,12 @@ export async function saveReceipt(userId: string, receiptId: string, input: Save
         storeName: input.storeName.trim() || null,
         receiptNumber: input.receiptNumber?.trim() || null,
         purchaseDate: input.purchaseDate,
+        ...(input.purchaseTime !== undefined ? { purchaseTime: input.purchaseTime } : {}),
         totalCents: input.totalCents,
         // Saving means the person checked the values (rule 8a).
         totalUnclear: false,
         dateUnclear: false,
+        timeUnclear: false,
       })
       .where(and(eq(receipts.id, receiptId), eq(receipts.status, "ready")))
       .returning({ id: receipts.id });
@@ -500,14 +569,17 @@ export async function saveReceipt(userId: string, receiptId: string, input: Save
     // Quantity, unit, unit price and brand are not edited on the review screen, so they are taken
     // from the lines the reading made (rule 6c): by id, or by position for a caller that sends no ids.
     const readLines = await tx
-      .select({ id: items.id, quantity: items.quantity, unit: items.unit, unitPriceCents: items.unitPriceCents, brand: items.brand })
+      .select({ id: items.id, name: items.name, quantity: items.quantity, unit: items.unit, unitPriceCents: items.unitPriceCents, brand: items.brand, splitFromItemId: items.splitFromItemId })
       .from(items)
       .where(eq(items.receiptId, receiptId))
       .orderBy(asc(items.position));
     const sameCount = readLines.length === input.items.length;
+    const lineFor = (item: (typeof input.items)[number], i: number) =>
+      (item.id ? readLines.find((l) => l.id === item.id) : undefined) ?? (sameCount ? readLines[i] : undefined);
     const withDetails = input.items.map((item, i) => ({
       ...item,
-      ...lineDetailsFrom((item.id ? readLines.find((l) => l.id === item.id) : undefined) ?? (sameCount ? readLines[i] : undefined)),
+      ...lineDetailsFrom(lineFor(item, i)),
+      readId: lineFor(item, i)?.id ?? null,
     }));
     const spread = spreadTax(withDetails, (item) => isTaxLine({ name: item.name, category: catName(item) }));
     if (spread.taxCents !== 0) {
@@ -537,7 +609,7 @@ export async function saveReceipt(userId: string, receiptId: string, input: Save
     }
 
     await tx.delete(items).where(eq(items.receiptId, receiptId));
-    await tx.insert(items).values(
+    const inserted = await tx.insert(items).values(
       spread.items.map((item, i) => ({
         receiptId,
         position: i + 1,
@@ -552,7 +624,33 @@ export async function saveReceipt(userId: string, receiptId: string, input: Save
         categoryId: item.categoryId ?? (item.proposedCategory ? idByKey.get(categoryKey(item.proposedCategory)) ?? null : null),
         proposedCategory: null,
       })),
-    );
+    ).returning({ id: items.id });
+
+    // Lines split on the review screen keep their link to the line they came from, and each part
+    // shows "Split from 3 x ARROZ AGULHA" in its history (rules 8c and 14). Saving gives the lines
+    // new ids, so the links are rebuilt from the read lines.
+    const newIdByReadId = new Map<string, string>();
+    spread.items.forEach((item, i) => {
+      if (item.readId) newIdByReadId.set(item.readId, inserted[i].id);
+    });
+    const groupsByRoot = new Map<string, { readId: string; quantity: string }[]>();
+    for (const line of readLines) {
+      const root = line.splitFromItemId ?? (readLines.some((l) => l.splitFromItemId === line.id) ? line.id : null);
+      if (!root) continue;
+      groupsByRoot.set(root, [...(groupsByRoot.get(root) ?? []), { readId: line.id, quantity: line.quantity }]);
+    }
+    for (const [rootReadId, members] of groupsByRoot) {
+      const root = readLines.find((l) => l.id === rootReadId);
+      const newRoot = newIdByReadId.get(rootReadId);
+      if (!root || !newRoot) continue;
+      const originalQuantity = members.reduce((n, m) => n + Number(m.quantity), 0);
+      for (const member of members) {
+        const newId = newIdByReadId.get(member.readId);
+        if (!newId) continue;
+        if (newId !== newRoot) await tx.update(items).set({ splitFromItemId: newRoot }).where(eq(items.id, newId));
+        await tx.insert(itemChanges).values({ itemId: newId, changedBy: userId, summary: `Split from ${originalQuantity} x ${root.name}` });
+      }
+    }
     return { receiptId, status: "saved" as const };
   });
 }

@@ -1,6 +1,6 @@
 /**
  * POST /api/v1/receipts/{receiptId}/save: save a reviewed receipt (SPEC.md rules 7 to 9, stories
- * US2 and US5). Body: { storeName, receiptNumber, purchaseDate, totalCents, items: [{ id, name, priceCents,
+ * US2 and US5). Body: { storeName, receiptNumber, purchaseDate, purchaseTime, totalCents, items: [{ id, name, priceCents,
  * discountCents, categoryId, proposedCategory }] }. discountCents is information only (rule 6). id is the
  * line's id from the reading, so its quantity, unit, unit price and brand are kept (rule 6c); optional.
  * Refused if the items do not add up to totalCents, or there is no total (rule 8).
@@ -27,6 +27,8 @@ function toSaveInput(body: Record<string, unknown>): SaveReceiptInput {
     storeName: typeof body.storeName === "string" ? body.storeName : "",
     receiptNumber: textOrNull(body.receiptNumber),
     purchaseDate: textOrNull(body.purchaseDate),
+    // Optional: a caller that sends no time leaves the time as read (rule 6d).
+    purchaseTime: "purchaseTime" in body ? textOrNull(body.purchaseTime) : undefined,
     totalCents: typeof body.totalCents === "number" ? body.totalCents : null,
     items: list.map((raw) => {
       const i = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;

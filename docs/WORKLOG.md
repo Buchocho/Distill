@@ -491,3 +491,23 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
 - Verified: type check and lint clean; unit tests 145 passed (139 before). The real-receipt fixture adds up to its printed total, 13,53.
 - Not checked yet: a live reading by Gemini with the new instructions. Check by hand on the preview deployment: scan the Gaia receipt and confirm the store reads "CONTINENTE V NV GAIA", the time 20:34 and the banana 0,64 kg.
 - Open: a real receipt with a counted line (the count test is constructed); a cash receipt, to see whether the branch prints; OndeVai's decision on store names.
+
+## 2026-12-10: Assignment 3, step A3-3 checked by hand
+
+- Maduabuchi scanned a real Continente receipt on the live app after the merge: the store read as "CONTINENTE V NV GAIA", from the card slip. Before the merge he had tested the old code by mistake: Google sign in on a preview address returns to the live app, because Supabase only allows listed addresses. To test previews, add `https://distill-ma7f-*-buchi10.vercel.app/**` to Supabase's redirect URLs.
+
+## 2026-12-10: Assignment 3, step A3-4: quantities, splitting a line, and visible date and time
+
+- Goal: the review screen shows what the reading now saves (rules 6c, 6d) and lets the payer split a line by quantity (rule 8c). Also fixes the date field, which was invisible and could not be used with a mouse on a laptop (found by Maduabuchi on 10 Dec).
+- Prompts: "Okay, what next?", then "Yes" to start step A3-4.
+- Changed:
+  - New `src/domain/lines.ts`: `canSplit`, `splitLine` (prices add up to the line exactly; offers divided by quantity with the largest remainder; discount in proportion) and `quantityLabel`. New `tests/unit/lines.test.ts`, 12 tests.
+  - `src/server/services/receipts.ts`: `splitItem` (payer only, before saving, whole units only; the new line sits just below and keeps the category); `saveReceipt` rebuilds split links after saving and writes "Split from 3 x …" to each part's history (rule 14); corrections and saving take the purchase time.
+  - New route `POST /api/v1/items/{itemId}/split`; the review and save routes accept `purchaseTime`.
+  - `ReviewForm.tsx`: visible date and time fields (the receipt number moved next to "Paid by you" to make room), "Check the time" when the time is missing or unsure, the quantity under each line, and a Split panel ("How many go to a new line?") showing both prices before splitting. Unsaved corrections are kept before a split, then the screen reloads with the new line.
+  - Saved receipt: the time next to the date and the quantity under each item.
+  - SPEC.md (A3-3 checked, A3-4 built, date field removed from section 8b), BUSINESS_RULES, CODE_MAP and API.md.
+- Verified: type check and lint clean; unit tests 157 passed (145 before). The review form was drawn at 375 px with sample data (a weighed banana, three bags of rice) and looked at, closed and with the Split panel open; the preview page used for that was removed.
+- Not checked yet: splitting against the real database and Gemini. To check by hand on the live app: the date and time fields open with a mouse; the Gaia receipt shows "1,195 kg × 1,19 €" under the banana; a receipt with a "2 X" line shows Split, the two new prices add up, each part can take its own category, and after saving each part says "Split from …".
+- Then, at Maduabuchi's request ("Fix the layout so the full name of the shop shows"): the store name has its own line and wraps, and the printed total moved to the line below with a "Printed total" label. Checked at 375 px with "CONTINENTE V NV GAIA" (one line) and "CONTINENTE BOM DIA CAMPO 24 DE AGOSTO" (two lines), both shown in full.
+- Open: no real receipt with a counted line yet.

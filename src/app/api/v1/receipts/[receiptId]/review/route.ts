@@ -1,7 +1,7 @@
 /**
  * PATCH /api/v1/receipts/{receiptId}/review: keep the corrections made so far on a receipt that is
  * still being reviewed (SPEC.md rule 8b, story US2), so nobody has to start again after leaving the
- * screen. Body: { storeName, receiptNumber, purchaseDate, totalCents, totalUnclear, dateUnclear,
+ * screen. Body: { storeName, receiptNumber, purchaseDate, purchaseTime, totalCents, totalUnclear, dateUnclear, timeUnclear,
  * items: [{ id, name, priceCents, discountCents, categoryId, proposedCategory, unclear }] }.
  * A null priceCents is a price the person has not filled in yet. Nothing here reaches the group's
  * balance: that counts only saved receipts. The payer only, and only before the receipt is saved.
@@ -28,9 +28,12 @@ function toCorrections(body: Record<string, unknown>): CorrectionsInput {
     storeName: typeof body.storeName === "string" ? body.storeName : "",
     receiptNumber: textOrNull(body.receiptNumber),
     purchaseDate: textOrNull(body.purchaseDate),
+    // Optional: a caller that sends no time leaves the stored one as it is (rule 6d).
+    purchaseTime: "purchaseTime" in body ? textOrNull(body.purchaseTime) : undefined,
     totalCents: typeof body.totalCents === "number" ? body.totalCents : null,
     totalUnclear: body.totalUnclear === true,
     dateUnclear: body.dateUnclear === true,
+    timeUnclear: "timeUnclear" in body ? body.timeUnclear === true : undefined,
     items: list.map((raw) => {
       const i = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
       return {
