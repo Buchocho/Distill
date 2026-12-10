@@ -1,6 +1,6 @@
 /** Tests for src/domain/lines.ts: splitting a line by quantity and showing quantities (SPEC.md rules 6c, 8c). */
 import { describe, expect, it } from "vitest";
-import { canSplit, quantityLabel, splitLine } from "@/domain/lines";
+import { canSplit, plainQuantity, quantityLabel, splitLine } from "@/domain/lines";
 
 const rice = { quantity: "3", unit: "each" as const, unitPriceCents: 150, priceCents: 450, discountCents: null };
 
@@ -56,6 +56,23 @@ describe("splitLine", () => {
     expect(() => splitLine(rice, 3)).toThrow();
     expect(() => splitLine(rice, 1.5)).toThrow();
     expect(() => splitLine({ ...rice, unit: "kg" }, 1)).toThrow();
+  });
+});
+
+describe("quantities as the database gives them back, with three decimals", () => {
+  it("drops trailing zeros", () => {
+    expect(plainQuantity("1.000")).toBe("1");
+    expect(plainQuantity("3.000")).toBe("3");
+    expect(plainQuantity("0.640")).toBe("0.64");
+    expect(plainQuantity("1.195")).toBe("1.195");
+    expect(plainQuantity("2")).toBe("2");
+  });
+  it("shows nothing for one unit and lets a count of three be split", () => {
+    expect(quantityLabel({ quantity: "1.000", unit: "each", unitPriceCents: 99 }, "EUR")).toBeNull();
+    expect(quantityLabel({ quantity: "3.000", unit: "each", unitPriceCents: 150 }, "EUR")).toMatch(/^3 × 1,50\s€$/);
+    expect(quantityLabel({ quantity: "1.195", unit: "kg", unitPriceCents: 119 }, "EUR")).toMatch(/^1,195 kg/);
+    expect(canSplit({ quantity: "3.000", unit: "each", priceCents: 450 })).toBe(true);
+    expect(splitLine({ quantity: "3.000", unit: "each", unitPriceCents: 150, priceCents: 450, discountCents: null }, 1).moved.quantity).toBe("1");
   });
 });
 

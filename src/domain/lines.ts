@@ -32,12 +32,22 @@ export interface LinePart {
 }
 
 /**
+ * A quantity without trailing zeros: "1.000" becomes "1", "0.640" becomes "0.64". The database
+ * stores quantities with three decimals and gives them back that way, but a person reads "1", and
+ * a count must be recognised as a whole number whichever form it arrives in (rules 6c, 8c).
+ */
+export function plainQuantity(quantity: string): string {
+  return quantity.includes(".") ? quantity.replace(/0+$/, "").replace(/\.$/, "") : quantity;
+}
+
+/**
  * True when a line can be split (SPEC.md rule 8c): counted in units, a whole number of them, more
  * than one, with a price above zero. A weight in kg is not a count, so it is never split; a
  * voucher (negative price) or a price nobody has entered yet cannot be divided either.
  */
 export function canSplit(line: Pick<SplittableLine, "quantity" | "unit" | "priceCents">): boolean {
-  return line.unit === "each" && /^\d+$/.test(line.quantity) && Number(line.quantity) >= 2 && line.priceCents > 0;
+  const quantity = plainQuantity(line.quantity);
+  return line.unit === "each" && /^\d+$/.test(quantity) && Number(quantity) >= 2 && line.priceCents > 0;
 }
 
 /**
@@ -86,10 +96,11 @@ export function splitLine(line: SplittableLine, moved: number): { kept: LinePart
  * Null for a single unit, which shows nothing, as before quantities were read.
  */
 export function quantityLabel(line: Pick<SplittableLine, "quantity" | "unit" | "unitPriceCents">, currency: string): string | null {
-  if (line.unit === "each" && line.quantity === "1") return null;
+  const quantity = plainQuantity(line.quantity);
+  if (line.unit === "each" && quantity === "1") return null;
   // Same decimal separator as the group's money: a comma for the euro, a point for the dollar.
   const comma = formatMoney(150, currency).includes(",");
-  const amount = comma ? line.quantity.replace(".", ",") : line.quantity;
+  const amount = comma ? quantity.replace(".", ",") : quantity;
   const price = line.unitPriceCents !== null ? ` × ${formatMoney(line.unitPriceCents, currency)}` : "";
   if (line.unit === "kg") return `${amount} kg${price}`;
   return price ? `${amount}${price}` : `${amount} units`;
