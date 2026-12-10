@@ -1,7 +1,7 @@
 # Distill: data model
 
 Author: Maduabuchi Ogugua Dibiaezue
-Status: draft, 25 Oct 2026. Defined before any screen is built.
+Status: first written 25 Oct 2026, before any screen was built. Updated 10 Dec 2026 for Assignment 3 (migration 0018: item quantities and the OndeVai integration, SPEC.md rules 6c, 6d, 8c, 27 to 45).
 
 Implemented in `src/server/db/schema.ts`, migrations in `src/server/db/migrations`. Row Level Security is enabled on every table with no policies.
 
@@ -101,6 +101,8 @@ The sharing rule. No rows for a category means it has no rule yet: its items are
 | tax_included_cents | integer | tax already inside the item prices, for information; never an item and never added again (migration 0015) |
 | tax_added_cents | integer | tax added on top and spread over the items on save (migration 0016) |
 | receipt_number | text | the receipt's own number as printed, null if none was read; same store plus same number cannot be saved twice in a group (SPEC.md rule 9c, checked in the service) |
+| purchase_time | time | the time printed on the receipt, as printed, no time zone; null until read or when unreadable (SPEC.md rule 6d, migration 0018). Sent to OndeVai |
+| time_unclear | boolean | the reading was unsure of the time; cleared on save (rules 6d, 8a) |
 
 ### receipt_photos
 | Column | Type | Key / rule |
@@ -127,6 +129,14 @@ The sharing rule. No rows for a category means it has no rule yet: its items are
 | tax_share_cents | integer | this item's share of tax added on top, already inside price_cents; 0 when none (migration 0016) |
 | updated_by | uuid | FK users.id, null when set by the reading step |
 | updated_at | timestamptz | |
+| quantity | numeric(8,3) | not null, default 1, more than 0 (check `items_quantity_positive`); a count, or a weight in kg (SPEC.md rule 6c, migration 0018) |
+| unit | text | `each` or `kg`, default `each` |
+| unit_price_cents | integer | price of one unit or one kg as printed; null when not shown. `price_cents` stays the amount paid and the only figure summed and split |
+| brand | text | as read from the line, null when none is shown; never matched on alone |
+| split_from_item_id | uuid | FK items.id, set null on delete; the line this item was split from on the review screen (rule 8c). Check `items_split_each_only`: only `each` lines are split |
+| ondevai_request_code | text | the OndeVai request this line was matched to (rules 31, 32); indexed |
+| ondevai_item_id | integer | the OndeVai list item it covers. Check `items_ondevai_pair`: both set or both null. Check `items_ondevai_no_category`: such a line has no category and no proposed category, so it is never split or in the balance |
+| match_state | text | `unclear` while the matcher could not place the line for certain; Save is blocked until it is confirmed (rule 31) |
 
 ### item_changes
 Makes changes visible to all members (US4).
@@ -180,11 +190,93 @@ Rules kept by the service (step 6): a payment is recorded only by its payer (so 
 | Column | Type | Key / rule |
 |---|---|---|
 | id | uuid | PK |
-| user_id | uuid | FK users.id, who started the reading |
+| user_id | uuid | FK users.id, who started the reading; null for a guest reading (migration 0018) |
+| helper_email | text | the OndeVai helper's email for a guest reading (SPEC.md rule 41). Check `readings_one_reader`: exactly one of user_id and helper_email is set |
 | receipt_id | uuid | FK receipts.id, set to null when the receipt is deleted, so deleting does not reset the count |
 | started_at | timestamptz | indexed with user_id; counted for the daily limit of 20 (SPEC.md rule 10a) |
 
-Row Level Security on, no policies (migration 0017).
+Row Level Security on, no policies (migration 0017). Guest readings are counted per `helper_email`, and all guest readings together toward 100 a day for the partner key (rule 10a).
+
+## OndeVai integration (Assignment 3, migration 0018)
+
+Six tables for SPEC.md rules 27 to 45. Field names and ids follow the shared API contract with OndeVai. Ids the contract shows with a prefix are built from these: a member receipt's `receiptReference` is `rcp_` plus `receipts.id`, a guest receipt's is `rcp_` plus `guest_receipts.id`, and a `lineId` is `ln_` plus the item or guest line id. Row Level Security on for all six, no policies.
+
+### ondevai_connections
+A member's link to their OndeVai account (rules 27 to 29). Deleted on Disconnect.
+
+| Column | Type | Key / rule |
+|---|---|---|
+| user_id | uuid | PK, FK users.id; one connection per user |
+| connection_id | text | unique; OndeVai's id, used to disconnect |
+| ondevai_email | text | unique, so one OndeVai account connects to one Distill account (rule 28); sent as the acting user in use case 1 |
+| first_name | text | shown as "Connected to OndeVai as …" |
+| connected_at | timestamptz | |
+
+### receipt_ondevai_requests
+The requests a member chose for one receipt (rule 30), with a copy of each as OndeVai returned it, so matching and the saved receipt work while OndeVai is asleep.
+
+| Column | Type | Key / rule |
+|---|---|---|
+| receipt_id | uuid | PK part, FK receipts.id, cascade delete |
+| request_code | text | PK part; OndeVai's 8 character code |
+| request | jsonb | the request as in contract section 3.1: items, brand rules, allowed stores, first name |
+| fetched_at | timestamptz | |
+
+### ondevai_sends
+One send of a receipt's lines for one request (rules 33, 34, 36, 43). OndeVai's lookup by request code (contract 4.2) reads from here.
+
+| Column | Type | Key / rule |
+|---|---|---|
+| id | uuid | PK |
+| send_id | text | `snd_` plus random characters; shared by every request sent from one receipt and reused on retry, so OndeVai never records a send twice. Unique with request_code |
+| receipt_id | uuid | FK receipts.id, for use case 1 |
+| guest_receipt_id | uuid | FK guest_receipts.id, cascade delete, for use case 2. Check `ondevai_sends_one_receipt`: exactly one of the two is set |
+| request_code | text | indexed |
+| status | text | `sending`, `sent`, `waiting`, `not_accepted`, `cancelled`, `moved_to_household` |
+| last_error_code, last_error_message | text | OndeVai's code and message from the last refusal (rule 34) |
+| attempts | integer | default 0 |
+| last_attempt_at, sent_at, created_at | timestamptz | |
+
+### guest_sessions
+A session for an OndeVai helper with no Distill account (rules 38 to 40). Created only by OndeVai through the API.
+
+| Column | Type | Key / rule |
+|---|---|---|
+| id | text | PK; `gs_` plus random characters |
+| token_hash | text | unique; only a hash of the link token is stored, so the database alone cannot open a session |
+| helper_email | text | the acting user; indexed with created_at; one open session per helper (rule 40, checked in the service) |
+| requests | jsonb | the requests OndeVai sent, as in contract section 3.1 |
+| return_url | text | where the helper goes back to; must start with OndeVai's origin (checked in the service) |
+| status | text | `created`, `opened`, `sent`, `expired`, `closed` (replaced by a newer session), `cancelled`, `not_accepted` |
+| created_at | timestamptz | |
+| link_expires_at | timestamptz | 2 minutes after creation; the link is refused after it if never opened (rule 39) |
+| opened_at, expires_at | timestamptz | set together when the link is opened; expires 10 minutes later. Check `guest_sessions_expiry_when_opened` |
+
+### guest_receipts
+A receipt read in a guest session. Kept apart from group receipts, so it never appears in a group, period or balance (rule 45).
+
+| Column | Type | Key / rule |
+|---|---|---|
+| id | uuid | PK |
+| session_id | text | FK guest_sessions.id, cascade delete; deleting an expired session deletes its receipt and lines (rule 39) |
+| store_name, purchase_date, purchase_time, total_cents | | as read and corrected |
+| photo_path | text | cleared when the photo is deleted after Send (rule 44) |
+| status | text | `reading`, `ready`, `failed`, `sent` |
+| created_at, sent_at | timestamptz | |
+| delete_after | timestamptz | 90 days after Send (rule 44); the daily keep alive job deletes it after that |
+
+### guest_lines
+One line of a guest receipt. While the session is open every read line is here; at Send the unmatched lines are deleted, so only sent lines are kept (rule 44).
+
+| Column | Type | Key / rule |
+|---|---|---|
+| id | uuid | PK |
+| guest_receipt_id | uuid | FK guest_receipts.id, cascade delete; indexed |
+| position | smallint | order on the receipt |
+| name, brand | text | as read |
+| quantity, unit, unit_price_cents, price_cents | | as on items |
+| ondevai_request_code, ondevai_item_id | | the request and item matched; both set or both null (check `guest_lines_ondevai_pair`) |
+| match_state | text | `unclear` until the helper confirms |
 
 ## Relations
 
@@ -200,6 +292,11 @@ categories 1..* category_changes
 ledgers 1..* agreements *..1 users
 ledgers 1..* payments
 users 1..* readings *..0..1 receipts
+items 0..1 split_from_item_id ..* items
+users 1..0..1 ondevai_connections
+receipts 1..* receipt_ondevai_requests
+receipts 1..* ondevai_sends *..0..1 guest_receipts
+guest_sessions 1..* guest_receipts 1..* guest_lines
 ```
 
 ## Derived, not stored
@@ -207,4 +304,5 @@ users 1..* readings *..0..1 receipts
 - Balances are calculated from items, category shares, receipts and confirmed payments each time. They are never stored, so they cannot go out of date.
 - An item is unsorted when `category_id` is null.
 - Sharing rules live only on categories. An item always follows its category's rule.
-- A receipt's sum check compares the sum of `price_cents` with `total_cents`.
+- A receipt's sum check compares the sum of `price_cents` with `total_cents`, counting the group's lines and OndeVai lines together (rule 8).
+- Bought, alternative or skipped for an OndeVai item is worked out from its matched lines when sending; it is not stored.
