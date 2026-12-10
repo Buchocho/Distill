@@ -1,7 +1,7 @@
 # Distill: business rules register
 
 Author: Maduabuchi Ogugua Dibiaezue
-Last updated: 10 Dec 2026, Assignment 3 step A3-4 (rules 6c, 8c and 13 built; 6d built except sending). Before that: step A3-3 (rules 6c and 6d partly built). Before that: step A3-2 (migration 0018 prepares rules 6c, 6d, 8c, 10a, 27, 28, 31 to 33, 38, 39 and 44; builds 45). Before that: step A3-1 (rules 6c, 6d, 8c and 27 to 45 added for the OndeVai integration and item quantities; changes to rules 1b, 6, 8, 10a and 13; none built yet).
+Last updated: 10 Dec 2026, Assignment 3 step A3-5 (rule 31 partly built). Before that: step A3-4 (rules 6c, 8c and 13 built; 6d built except sending). Before that: step A3-3 (rules 6c and 6d partly built). Before that: step A3-2 (migration 0018 prepares rules 6c, 6d, 8c, 10a, 27, 28, 31 to 33, 38, 39 and 44; builds 45). Before that: step A3-1 (rules 6c, 6d, 8c and 27 to 45 added for the OndeVai integration and item quantities; changes to rules 1b, 6, 8, 10a and 13; none built yet).
 
 Each business rule in SPEC.md section 4, whether it is built, and the files that enforce it. Rule numbers are the SPEC.md numbers, so a code comment that says "SPEC.md rule 15" points to the same row here.
 
@@ -107,7 +107,7 @@ Status: **Built** (works and is tested or checked by hand), **Partly built** (so
 | 28 | One to one; connecting again replaces | Prepared (migration 0018) | `ondevai_connections`: one row per user (primary key) and `ondevai_email` unique |
 | 29 | Disconnect from either side; Reconnect shown on 403 not_connected | Not built (step A3-7) | |
 | 30 | "Is this receipt for OndeVai?" only when connected, group in EUR and requests accepted; Try again or Continue without OndeVai | Not built (step A3-8) | |
-| 31 | Model pairs lines with list items, code counts; one request per line; unclear lines confirmed before saving; brand rule; skipped and alternative | Prepared (migration 0018); matcher in step A3-5 | `items.ondevai_request_code`, `ondevai_item_id`, `match_state`, check `items_ondevai_pair`; `receipt_ondevai_requests` |
+| 31 | Model pairs lines with list items, code counts; one request per line; unclear lines confirmed before saving; brand rule; skipped and alternative | Partly built (step A3-5): matching, counting, brand rule, outcomes and splitting work and are unit tested; choosing requests, confirming unsure lines and blocking Save while any is unsure come in step A3-8 | `parsePairings`, `planMatch` in `src/domain/matching.ts`; `pairLinesWithLists` in `src/server/integrations/geminiMatch.ts`; `matchReceipt` in `src/server/services/matching.ts`; `POST /api/v1/receipts/{id}/match`; `items.ondevai_request_code`, `ondevai_item_id`, `match_state` |
 | 32 | OndeVai lines have no category, are not split, not in the balance | Prepared (migration 0018); balance in step A3-8 | check `items_ondevai_no_category` in `src/server/db/schema.ts` |
 | 33 | Save never waits; send with retry for about 90 seconds; Waiting to send with Send again; same send id on retry | Prepared (migration 0018); sending in step A3-8 | `ondevai_sends`, unique index `ondevai_sends_send_request` |
 | 34 | Refusals shown with OndeVai's reason; no correction after saving | Not built (step A3-8) | |

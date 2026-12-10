@@ -519,3 +519,19 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
 - Changed: `plainQuantity` in `src/domain/lines.ts` drops trailing zeros and is used by `canSplit`, `splitLine` and `quantityLabel`; `parseReading` drops a single capital letter in brackets at the start of a name; the reading instructions say to leave the tax band out. Tests use quantities as the database returns them.
 - Verified: type check and lint clean; unit tests 160 passed.
 - To check by hand: rescan the Gaia receipt; single items show no quantity, the banana shows "1,195 kg × 1,19 €", names have no "(C)".
+
+## 2026-12-10: Assignment 3, step A3-4 checked; step A3-5: the OndeVai matcher
+
+- Step A3-4 checked by hand on the live app by Maduabuchi ("It all works"), after the quantity display fix.
+- Store check (raised with Simeon 10 Dec): receipts print the branch in different places and spellings ("CONTINENTE V NV GAIA" in the card slip at Gaia; "CBD Campo 24 Agosto" at the top at Campo 24 de Agosto, with no card slip). Simeon proposed store ids; Maduabuchi proposed dropping the store check, since a self chosen store id proves nothing and a misread name would block an honest helper. Distill would send the store name as printed, for the requester to see. Waiting for Simeon's draft 0.5; SPEC rule 34 is updated once he agrees.
+- Goal of step A3-5: decide which receipt lines belong to which chosen OndeVai request (SPEC.md rule 31).
+- Prompt: "Message sent, what next?" after the choices proposed earlier: a separate text only call to the model, not counted in the 20 readings a day.
+- Changed:
+  - New `src/domain/matching.ts`: `parsePairings` (only real lines and list items; a line on two items is kept on the first, unsure), `planMatch` (counting per list item, splitting a line only partly for a request, brand rule, outcomes bought, alternative, skipped), `brandKey`. New `tests/unit/matching.test.ts`, 12 tests on OndeVai's real demo lists (Joana's coffee, sugar and cheese; Rui's detergent, nappies and two packs of yoghurt).
+  - `src/server/integrations/gemini.ts`: the call to Gemini is now `generateJson`, shared by the reading and the matching. New `geminiMatch.ts`: `pairLinesWithLists` sends lines and lists as text and asks only for pairings, never for counts.
+  - `src/server/services/receipts.ts`: the split itself is `insertSplit`, shared with matching.
+  - New `src/server/services/matching.ts`: `matchReceipt` writes the plan onto the lines (request and list item, no category, unsure marked) and splits lines only partly for a request. New route `POST /api/v1/receipts/{id}/match`.
+  - SPEC (A3-4 done, A3-5 built), BUSINESS_RULES (rule 31 partly built), CODE_MAP, API.md.
+- Verified: type check and lint clean; unit tests 172 passed (160 before).
+- Not checked yet: the model's pairings on real receipts and lists. That needs the requests chosen on a receipt, which step A3-8 adds.
+- Left for step A3-8, before any receipt with OndeVai lines is saved: saving must keep each line's request and list item (it rewrites the lines today), Save must stay closed while a line is unsure, and lines for a request must be left out of the unsorted count, the balance and the Agree check (rule 32), or they would block agreeing the period.

@@ -171,8 +171,8 @@ Each step works end to end, with tests, before the next starts. A step is done o
 | A3-1 | Assignment 3: SPEC change for the OndeVai integration and item quantities | 10 Dec | Approved 10 Dec |
 | A3-2 | Data model: quantity, unit, unit price, brand, split origin and OndeVai assignment on items; purchase time; connections, sends, guest sessions, guest receipts | 11 Dec | Done 10 Dec (migration 0018) |
 | A3-3 | Reading returns quantity, unit, unit price, brand and purchase time (6c, 6d) | 11 Dec | Done 10 Dec; checked by hand on the live app 10 Dec (real receipt read as CONTINENTE V NV GAIA); store matching pending OndeVai's store names |
-| A3-4 | Review: quantity on each line and Split (8c); visible date and time fields (6d) | 12 Dec | Built 10 Dec; to check by hand on the live app |
-| A3-5 | Matcher: model pairs lines with list items, code counts (31) | 13 Dec | Not started |
+| A3-4 | Review: quantity on each line and Split (8c); visible date and time fields (6d) | 12 Dec | Done 10 Dec; checked by hand on the live app |
+| A3-5 | Matcher: model pairs lines with list items, code counts (31) | 13 Dec | Built 10 Dec, unit tested on OndeVai's demo lists; checked live in step A3-8 |
 | A3-6 | Shared contract example JSON files, agreed with OndeVai | 13 Dec | Not started |
 | A3-7 | Connect OndeVai (27 to 29) | 14 Dec | Not started |
 | A3-8 | Use case 1 end to end (30 to 37) | 15 Dec | Not started |
