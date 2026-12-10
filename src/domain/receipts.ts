@@ -162,7 +162,9 @@ export function parseReading(raw: unknown): Reading {
   for (const entry of list.slice(0, MAX_ITEMS)) {
     if (typeof entry !== "object" || entry === null) continue;
     const e = entry as Record<string, unknown>;
-    const name = cleanText(e.name, ITEM_NAME_MAX);
+    // Portuguese receipts print the tax band before the name, "(C) PAST TRIDENT". It is not part
+    // of the product's name, so it is dropped if the reading kept it.
+    const name = cleanText(typeof e.name === "string" ? e.name.replace(/^\s*\([A-Z]\)\s+/, "") : e.name, ITEM_NAME_MAX);
     if (!name) continue;
     const priceCents = cleanAmount(e.price);
     const flag: ReadingFlag = priceCents === null ? "missing" : e.price_unclear === true ? "unclear" : null;

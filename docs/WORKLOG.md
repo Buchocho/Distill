@@ -511,3 +511,11 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
 - Not checked yet: splitting against the real database and Gemini. To check by hand on the live app: the date and time fields open with a mouse; the Gaia receipt shows "1,195 kg × 1,19 €" under the banana; a receipt with a "2 X" line shows Split, the two new prices add up, each part can take its own category, and after saving each part says "Split from …".
 - Then, at Maduabuchi's request ("Fix the layout so the full name of the shop shows"): the store name has its own line and wraps, and the printed total moved to the line below with a "Printed total" label. Checked at 375 px with "CONTINENTE V NV GAIA" (one line) and "CONTINENTE BOM DIA CAMPO 24 DE AGOSTO" (two lines), both shown in full.
 - Open: no real receipt with a counted line yet.
+
+## 2026-12-10: fix: "1,000 ×" under single items, and tax band letters in names
+
+- Found by Maduabuchi on the live app after step A3-4: every single item showed "1,000 × 0,99 €", and names began with "(C)" or "(A)".
+- Cause: the database stores quantities with three decimals and gives "1.000" back, while the screen expected "1". The same form would also have hidden Split on every counted line ("3.000" was not read as a whole number), which the unit tests missed because they used "1" and "3". The "(A)"/"(C)" is the tax band Portuguese receipts print before each name, which the new reading instructions let through.
+- Changed: `plainQuantity` in `src/domain/lines.ts` drops trailing zeros and is used by `canSplit`, `splitLine` and `quantityLabel`; `parseReading` drops a single capital letter in brackets at the start of a name; the reading instructions say to leave the tax band out. Tests use quantities as the database returns them.
+- Verified: type check and lint clean; unit tests 160 passed.
+- To check by hand: rescan the Gaia receipt; single items show no quantity, the banana shows "1,195 kg × 1,19 €", names have no "(C)".

@@ -381,6 +381,11 @@ describe("quantity, unit, unit price, brand and time (rules 6c, 6d)", () => {
     expect(parseReading({ time: "09:05", time_unclear: true, items: [{ name: "A", price: "1" }] })).toMatchObject({ purchaseTime: "09:05", timeUnclear: true });
   });
 
+  it("drops the tax band letter printed before a name", () => {
+    const r = parseReading({ items: [{ name: "(C) PAST TRIDENT PEPPERMINT 14G", price: "0.99" }, { name: "(A) BANANA", price: "1.42" }, { name: "(500G) QUEIJO", price: "2" }] });
+    expect(r.items.map((i) => i.name)).toEqual(["PAST TRIDENT PEPPERMINT 14G", "BANANA", "(500G) QUEIJO"]);
+  });
+
   it("parseQuantity reads a weight with three decimals, which parseAmount would take as thousands", () => {
     expect(parseQuantity("0,640")).toBe("0.64");
     expect(parseQuantity("2")).toBe("2");
