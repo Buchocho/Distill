@@ -170,8 +170,8 @@ Each step works end to end, with tests, before the next starts. A step is done o
 | 7 | Remaining tests, UX review by the LLM against the Assignment 1 mockups, manual check of every screen, privacy page and Google sign in published (out of testing mode), data tables PDF, screenshots, demo script and rehearsal | 9 to 15 Nov | In progress. Done: Privacy and Terms, Google sign in published and out of testing mode (by Maduabuchi, Nov 2026, so anyone can sign in), stuck readings, reading limits, receipts must add up (rule 8), corrections kept (8b), Agree waits for every receipt (21a). Left: redesign of Sign in, the Group screen and the Receipts tab (raised 16 Nov: too plain for people outside the group, and the Group screen does not match the other screens; mockups made, waiting on feedback, then build), demo data, signed in tests, design review, screen check, data tables PDF, screenshots, demo script and rehearsal |
 | A3-1 | Assignment 3: SPEC change for the OndeVai integration and item quantities | 10 Dec | Approved 10 Dec |
 | A3-2 | Data model: quantity, unit, unit price, brand, split origin and OndeVai assignment on items; purchase time; connections, sends, guest sessions, guest receipts | 11 Dec | Done 10 Dec (migration 0018) |
-| A3-3 | Reading returns quantity, unit, unit price, brand and purchase time (6c, 6d) | 11 Dec | Done 10 Dec; checked on one real receipt; branch name pending OndeVai's store names |
-| A3-4 | Review: quantity on each line and Split (8c) | 12 Dec | Not started |
+| A3-3 | Reading returns quantity, unit, unit price, brand and purchase time (6c, 6d) | 11 Dec | Done 10 Dec; checked by hand on the live app 10 Dec (real receipt read as CONTINENTE V NV GAIA); store matching pending OndeVai's store names |
+| A3-4 | Review: quantity on each line and Split (8c); visible date and time fields (6d) | 12 Dec | Built 10 Dec; to check by hand on the live app |
 | A3-5 | Matcher: model pairs lines with list items, code counts (31) | 13 Dec | Not started |
 | A3-6 | Shared contract example JSON files, agreed with OndeVai | 13 Dec | Not started |
 | A3-7 | Connect OndeVai (27 to 29) | 14 Dec | Not started |
@@ -223,7 +223,6 @@ Group "Rua das Flores 12" with members Ana, Rui and Sam. A seed script loads cat
 - Portuguese version (European Portuguese), after the 23 Nov submission: all interface text moved into English and Portuguese dictionaries (a translation library needs approval as a new dependency), language from the phone with a switch on the Group screen, category names in the group's language (likely chosen when the group is created), Privacy and Terms translated with care, and a review by a native speaker. Raised 21 Nov 2026 to test interest in Portugal.
 - Laptop layouts that use the full width (for example the receipt list beside the open receipt). For now laptops get the phone frame.
 - Reading: start with a cheaper model and move to a more capable one when a reading fails. For now one model (`gemini-3.5-flash-lite`, ARCHITECTURE.md).
-- Make the date on the review screen visibly editable. It can be corrected today, but the field cannot be seen (raised 9 Dec 2026).
 
 ## 9. Open questions
 

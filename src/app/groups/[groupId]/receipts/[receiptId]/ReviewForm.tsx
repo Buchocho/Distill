@@ -24,7 +24,11 @@
  * - leave the screen and come back to the same corrections, on this phone or another: they are
  *   kept on the receipt as they are made (rule 8b, added 16 Nov 2026). They are not in the group's
  *   balance until the receipt is saved;
- * - delete the receipt instead of saving it (rule 9b).
+ * - delete the receipt instead of saving it (rule 9b);
+ * - see each line's quantity ("1,195 kg × 1,19 €", "2 × 0,89 €") and split a line counted in units
+ *   into two, so each part can have its own category (rules 6c and 8c, added 10 Dec 2026);
+ * - correct the date and the time printed on the receipt in visible fields, which also work with a
+ *   mouse on a laptop (rule 6d; the date field was invisible before 10 Dec 2026).
  * Save is never blocked by unsorted items or a value marked unsure. It is blocked while a price
  * is empty, so no price is ever saved that nobody entered, and while the items do not add up to
  * the printed total or the total is empty (rule 8). Until then the receipt stays in the list as
@@ -36,7 +40,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { currencyAffix, formatCents, formatMoney, parseAmount } from "@/domain/money";
-import { findDuplicate, isTaxLine, suggestPrice, sumBlock, sumCheck, type ReadingFlag } from "@/domain/receipts";
+import { findDuplicate, isTaxLine, suggestPrice, sumBlock, sumCheck, type ItemUnit, type ReadingFlag } from "@/domain/receipts";
+import { canSplit, quantityLabel, splitLine } from "@/domain/lines";
 import { dateLooksWrong, deviceToday, longDate } from "@/domain/dates";
 import { DeleteReceipt } from "./DeleteReceipt";
 
@@ -49,6 +54,9 @@ type Item = {
   categoryId: string | null;
   proposedCategory: string | null;
   readingFlag: ReadingFlag;
+  quantity: string;
+  unit: ItemUnit;
+  unitPriceCents: number | null;
 };
 
 type Saved = {
@@ -73,6 +81,10 @@ interface Row {
   choice: string;
   /** How sure the reading was of the price (rule 8a). */
   flag: ReadingFlag;
+  /** As read; not edited here (rule 6c). Splitting a line changes them on the server (rule 8c). */
+  quantity: string;
+  unit: ItemUnit;
+  unitPriceCents: number | null;
 }
 
 const NEW = "__new";
@@ -117,9 +129,11 @@ export function ReviewForm(props: {
   currency: string;
   storeName: string | null;
   purchaseDate: string | null;
+  purchaseTime: string | null;
   totalCents: number | null;
   totalUnclear: boolean;
   dateUnclear: boolean;
+  timeUnclear: boolean;
   taxIncludedCents: number | null;
   items: Item[];
   categories: Category[];
@@ -131,6 +145,11 @@ export function ReviewForm(props: {
   const { prefix, suffix } = currencyAffix(props.currency);
   const [store, setStore] = useState(props.storeName ?? "");
   const [date, setDate] = useState(props.purchaseDate ?? "");
+  // The database gives the time as HH:MM:SS; the field and the API use HH:MM (rule 6d).
+  const [time, setTime] = useState(props.purchaseTime?.slice(0, 5) ?? "");
+  // The line whose Split panel is open, and how many units go to the new line (rule 8c).
+  const [splitting, setSplitting] = useState<{ key: string; count: number } | null>(null);
+  const [splitError, setSplitError] = useState<string | null>(null);
   const [total, setTotal] = useState(props.totalCents === null ? "" : formatCents(props.totalCents, props.currency));
   const [number, setNumber] = useState(props.receiptNumber ?? "");
   const [rows, setRows] = useState<Row[]>(() =>
@@ -141,6 +160,9 @@ export function ReviewForm(props: {
       price: i.readingFlag === "missing" ? "" : formatCents(i.priceCents, props.currency),
       discountCents: i.discountCents,
       flag: i.readingFlag,
+      quantity: i.quantity,
+      unit: i.unit,
+      unitPriceCents: i.unitPriceCents,
       choice: i.categoryId ? `c:${i.categoryId}` : i.proposedCategory ? `p:${i.proposedCategory}` : "none",
     })),
   );
@@ -168,8 +190,9 @@ export function ReviewForm(props: {
   // Values the reading was unsure of stay marked until the person changes them (rule 8a).
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const dateDoubt = props.dateUnclear && !touched.date;
+  const timeDoubt = props.timeUnclear && !touched.time;
   const totalDoubt = props.totalUnclear && !touched.total;
-  const anyDoubt = dateDoubt || totalDoubt || rows.some((r) => r.flag !== null && !touched[r.key]);
+  const anyDoubt = dateDoubt || timeDoubt || totalDoubt || rows.some((r) => r.flag !== null && !touched[r.key]);
   const missingCount = prices.filter((p) => p === null).length;
   // Save stays closed until the items add up to the printed total (rule 8). Missing prices have their own message.
   const sumStop = missingCount > 0 ? null : sumBlock(prices.filter((p): p is number => p !== null), totalCents);
@@ -184,9 +207,11 @@ export function ReviewForm(props: {
     storeName: store,
     receiptNumber: number || null,
     purchaseDate: date || null,
+    purchaseTime: time || null,
     totalCents,
     totalUnclear: totalDoubt,
     dateUnclear: dateDoubt,
+    timeUnclear: timeDoubt,
     items: rows.map((r, i) => ({
       id: r.key,
       name: r.name,
@@ -236,6 +261,34 @@ export function ReviewForm(props: {
     setRows((all) => all.map((r) => (r.key === key ? { ...r, ...change } : r)));
   }
 
+  /**
+   * Splits one line on the server (rule 8c), then reloads the screen so the new line appears below
+   * it. Corrections not yet kept are sent first, so nothing typed is lost and the server divides
+   * the price the person sees. The keeping step stands down meanwhile.
+   */
+  async function split(key: string, count: number) {
+    savingNow.current = true;
+    setSplitError(null);
+    if (sent.current !== null && sent.current !== corrections) {
+      const kept = await fetch(keepUrl, { method: "PATCH", headers: { "content-type": "application/json" }, body: corrections }).catch(() => null);
+      if (!kept?.ok) {
+        savingNow.current = false;
+        return setSplitError("Could not keep your corrections first. Check your connection and try again.");
+      }
+    }
+    const res = await fetch(`/api/v1/items/${key}/split`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ count }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      savingNow.current = false;
+      const body = res ? ((await res.json().catch(() => ({}))) as { error?: string }) : {};
+      return setSplitError(body.error ?? "Could not split this line. Check your connection and try again.");
+    }
+    window.location.reload();
+  }
+
   /** Records that the person changed a value the reading was unsure of, so its mark goes. */
   function markChecked(key: string) {
     setTouched((t) => (t[key] ? t : { ...t, [key]: true }));
@@ -260,6 +313,7 @@ export function ReviewForm(props: {
         storeName: store,
         receiptNumber: number || null,
         purchaseDate: date || null,
+        purchaseTime: time || null,
         totalCents,
         items: rows.map((r, i) => ({
           id: r.key,
@@ -312,19 +366,16 @@ export function ReviewForm(props: {
 
       <section aria-label="Receipt details" className="flex flex-col gap-1.5 rounded-2xl bg-dark-card px-4 pb-2.5 pt-3">
         <div className="flex items-center gap-2">
-          <div className="relative">
-            <span className={`text-[13px] font-semibold ${odd || dateDoubt ? "border-b-2 border-dotted border-orange font-bold text-orange" : "text-sand"}`}>{date ? longDate(date) : "Add the date"}</span>
-            <input type="date" aria-label="Date on the receipt" value={date} onChange={(e) => { setDate(e.target.value); markChecked("date"); }}
-              className="absolute inset-0 cursor-pointer opacity-0" />
-          </div>
-          {(odd || dateDoubt) && <span className="text-[13px] font-bold text-orange">Check the date</span>}
-          <span className="flex-1" />
-          <label className="flex items-center gap-1 text-xs text-sand">
-            No.
-            <input aria-label="Receipt number" value={number} onChange={(e) => setNumber(e.target.value)} maxLength={60} placeholder="none"
-              className="w-28 rounded-md bg-transparent text-left text-xs text-sand placeholder:text-grey-400 focus:outline focus:outline-1 focus:outline-sand" />
-          </label>
+          <input type="date" aria-label="Date on the receipt" value={date} onChange={(e) => { setDate(e.target.value); markChecked("date"); }}
+            className={`min-h-11 rounded-lg bg-dark-line px-2 text-[13px] font-semibold text-paper [color-scheme:dark] ${odd || dateDoubt ? "outline outline-2 outline-orange" : ""}`} />
+          <input type="time" aria-label="Time on the receipt" value={time} onChange={(e) => { setTime(e.target.value); markChecked("time"); }}
+            className={`min-h-11 rounded-lg bg-dark-line px-2 text-[13px] font-semibold text-paper [color-scheme:dark] ${timeDoubt ? "outline outline-2 outline-orange" : ""}`} />
         </div>
+        {(odd || dateDoubt || timeDoubt) && (
+          <p className="text-[13px] font-bold text-orange">
+            {odd || dateDoubt ? (timeDoubt ? "Check the date and the time." : "Check the date.") : "Check the time."}
+          </p>
+        )}
         <div className="flex items-baseline gap-3">
           <input aria-label="Store" value={store} onChange={(e) => setStore(e.target.value)} placeholder="Store name" maxLength={60}
             className="min-w-0 flex-1 rounded-md bg-transparent text-xl font-extrabold text-paper placeholder:text-grey-400 focus:outline focus:outline-1 focus:outline-sand" />
@@ -340,7 +391,12 @@ export function ReviewForm(props: {
         {errors.totalCents && <p className="text-right text-sm font-semibold text-orange">{errors.totalCents}</p>}
         {totalDoubt && <p className="text-right text-[13px] font-bold text-orange">Hard to read. Check the total.</p>}
         <div className="flex items-center gap-2 text-sm text-sand">
-          <span>Paid by you</span>
+          <span className="shrink-0">Paid by you</span>
+          <label className="flex min-w-0 items-center gap-1 text-xs text-sand">
+            No.
+            <input aria-label="Receipt number" value={number} onChange={(e) => setNumber(e.target.value)} maxLength={60} placeholder="none"
+              className="w-28 min-w-0 rounded-md bg-transparent text-left text-xs text-sand placeholder:text-grey-400 focus:outline focus:outline-1 focus:outline-sand" />
+          </label>
           <span className="flex-1" />
           {props.photoCount > 0 && (
             <a href={`/api/v1/receipts/${props.receiptId}/photos/1`} target="_blank" rel="noreferrer"
@@ -355,10 +411,50 @@ export function ReviewForm(props: {
           const skipped = r.choice === SKIP;
           const empty = prices[i] === null;
           const doubt = r.flag !== null && !touched[r.key];
+          // Quantity shown under the name, and whether the line can be split (rules 6c, 8c).
+          const qty = quantityLabel(r, props.currency);
+          const linePrice = prices[i];
+          const splittable = linePrice !== null && canSplit({ ...r, priceCents: linePrice });
+          const preview = splittable && splitting?.key === r.key
+            ? splitLine({ quantity: r.quantity, unit: r.unit, unitPriceCents: r.unitPriceCents, priceCents: linePrice, discountCents: r.discountCents }, splitting.count)
+            : null;
           return (
             <li key={r.key} className="flex flex-col gap-2 border-b border-dark-line py-3.5 last:border-0">
               <input aria-label={`Item ${i + 1} name`} value={r.name} onChange={(e) => update(r.key, { name: e.target.value })} maxLength={80}
                 className="w-full rounded-md bg-transparent text-base font-bold text-paper focus:outline focus:outline-1 focus:outline-sand" />
+              {(qty || splittable) && (
+                <div className="flex items-center gap-2">
+                  {qty && <span className="text-[13px] font-semibold text-sand">{qty}</span>}
+                  <span className="flex-1" />
+                  {splittable && splitting?.key !== r.key && (
+                    <button type="button" onClick={() => { setSplitError(null); setSplitting({ key: r.key, count: 1 }); }}
+                      className="min-h-11 rounded-lg px-2 text-[13px] font-bold text-orange underline underline-offset-2">Split</button>
+                  )}
+                </div>
+              )}
+              {splitting?.key === r.key && preview && (
+                <div className="flex flex-col gap-2 rounded-xl bg-dark px-3 py-2.5">
+                  <p className="text-[13px] font-bold text-paper">How many go to a new line?</p>
+                  <div className="flex items-center gap-3">
+                    <button type="button" aria-label="One fewer" disabled={splitting.count <= 1}
+                      onClick={() => setSplitting({ key: r.key, count: splitting.count - 1 })}
+                      className="grid size-11 place-items-center rounded-lg bg-dark-line text-lg font-extrabold text-paper disabled:opacity-40">−</button>
+                    <span className="min-w-6 text-center text-lg font-extrabold tabular-nums" aria-live="polite">{splitting.count}</span>
+                    <button type="button" aria-label="One more" disabled={splitting.count >= Number(r.quantity) - 1}
+                      onClick={() => setSplitting({ key: r.key, count: splitting.count + 1 })}
+                      className="grid size-11 place-items-center rounded-lg bg-dark-line text-lg font-extrabold text-paper disabled:opacity-40">+</button>
+                    <span className="flex-1 text-[13px] leading-snug text-sand">
+                      This line: {preview.kept.quantity} at {formatMoney(preview.kept.priceCents, props.currency)}. New line: {preview.moved.quantity} at {formatMoney(preview.moved.priceCents, props.currency)}.
+                    </span>
+                  </div>
+                  <p className="text-[13px] text-sand">Each line can then have its own category.</p>
+                  {splitError && <p role="alert" className="text-[13px] font-semibold text-orange">{splitError}</p>}
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => setSplitting(null)} className="min-h-11 rounded-lg border border-dark-line px-4 text-sm font-bold text-paper">Cancel</button>
+                    <button type="button" onClick={() => void split(r.key, splitting.count)} className="min-h-11 flex-1 rounded-lg bg-orange text-sm font-extrabold text-ink">Split the line</button>
+                  </div>
+                </div>
+              )}
               <div className="flex items-center gap-3">
                 <Picker id={`cat-${r.key}`} label={`Category for ${r.name || `item ${i + 1}`}`} value={r.choice} attention={attention} muted={skipped}
                   onChange={(v) => update(r.key, { choice: v })}>

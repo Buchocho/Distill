@@ -11,6 +11,8 @@
  *   and each change is shown under the item with who made it (story US4, SPEC.md rules 13, 14).
  *   The name and price cannot change after saving. Once the period closes only unsorted items can
  *   be sorted, and once everyone agreed nothing changes (rule 20); removed items are struck through.
+ *   Each item shows its quantity when it is more than one unit or a weight, and the receipt shows
+ *   the time printed on it next to the date (rules 6c and 6d, added 10 Dec 2026).
  * Dark like the rest of the Receipts journey (approved design, Review2). Members only.
  */
 
@@ -26,6 +28,7 @@ import { formatMoney } from "@/domain/money";
 import { ReadingStep } from "./ReadingStep";
 import { ReviewForm } from "./ReviewForm";
 import { longDate } from "@/domain/dates";
+import { quantityLabel } from "@/domain/lines";
 
 export const dynamic = "force-dynamic";
 
@@ -67,8 +70,8 @@ export default async function ReviewReceipt({ params }: { params: Promise<{ grou
 
         {mine && receipt.status === "ready" && (
           <ReviewForm receiptId={receipt.id} groupId={groupId} currency={currency} storeName={receipt.storeName}
-            purchaseDate={receipt.purchaseDate} totalCents={receipt.totalCents}
-            totalUnclear={receipt.totalUnclear} dateUnclear={receipt.dateUnclear} taxIncludedCents={receipt.taxIncludedCents}
+            purchaseDate={receipt.purchaseDate} purchaseTime={receipt.purchaseTime} totalCents={receipt.totalCents}
+            totalUnclear={receipt.totalUnclear} dateUnclear={receipt.dateUnclear} timeUnclear={receipt.timeUnclear} taxIncludedCents={receipt.taxIncludedCents}
             items={data.items} categories={data.categories} photoCount={data.photoCount}
             receiptNumber={receipt.receiptNumber} saved={data.saved} />
         )}
@@ -88,7 +91,7 @@ export default async function ReviewReceipt({ params }: { params: Promise<{ grou
                 {receipt.totalCents !== null && <span className="text-[22px] font-extrabold tabular-nums">{formatMoney(receipt.totalCents, currency)}</span>}
               </div>
               <div className="flex items-center justify-between text-[13px] text-sand">
-                <span>{receipt.purchaseDate ? longDate(receipt.purchaseDate) : "No date"} · Paid by {payer}{receipt.receiptNumber ? ` · No. ${receipt.receiptNumber}` : ""}</span>
+                <span>{receipt.purchaseDate ? longDate(receipt.purchaseDate) : "No date"}{receipt.purchaseTime ? `, ${receipt.purchaseTime.slice(0, 5)}` : ""} · Paid by {payer}{receipt.receiptNumber ? ` · No. ${receipt.receiptNumber}` : ""}</span>
                 {data.photoCount > 0 && <a href={`/api/v1/receipts/${receipt.id}/photos/1`} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center font-bold text-orange underline underline-offset-2">See photo</a>}
               </div>
             </div>
@@ -101,6 +104,7 @@ export default async function ReviewReceipt({ params }: { params: Promise<{ grou
                 return (
                   <li key={item.id} className="flex flex-col gap-2 border-b border-dark-line py-3 last:border-0">
                     <span className={`text-base font-bold ${item.deletedAt ? "text-sand line-through" : ""}`}>{item.name}</span>
+                    {quantityLabel(item, currency) && <span className="text-[13px] font-semibold text-sand">{quantityLabel(item, currency)}</span>}
                     <div className="flex items-center gap-3">
                       {canChange ? (
                         <ItemCategoryPicker groupId={groupId} itemId={item.id} itemName={item.name} categoryId={item.categoryId} categories={data.categories} tone="dark" />
