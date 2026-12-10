@@ -1,7 +1,8 @@
 /**
  * Database schema: every table, column and database level check.
  *
- * What it holds: the 12 tables described in docs/DATA_MODEL.md. That document explains each
+ * What it holds: the 20 tables described in docs/DATA_MODEL.md (14 for groups and receipts, 6 added in
+ * Assignment 3 for the OndeVai integration, SPEC.md rules 27 to 45). That document explains each
  * table in plain terms; this file is the code version. Change both together (CLAUDE.md).
  *
  * How a change reaches the database: edit this file, run `npm run db:generate -- --name <what>`
@@ -15,16 +16,19 @@
 
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   check,
   boolean,
   date,
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   smallint,
   text,
+  time,
   timestamp,
   uniqueIndex,
   uuid,
@@ -185,6 +189,9 @@ export const receipts = pgTable(
     // receipt twice in a group (SPEC.md rule 9c). Not a tax number. Null when none could be read.
     receiptNumber: text("receipt_number"),
     purchaseDate: date("purchase_date"),
+    // The time printed on the receipt, as printed, no time zone (SPEC.md rule 6d). Sent to OndeVai,
+    // which checks the purchase came after its request was accepted (rule 33). Null until read.
+    purchaseTime: time("purchase_time"),
     totalCents: integer("total_cents"),
     status: text("status", { enum: ["draft", "reading", "ready", "failed", "saved"] })
       .notNull()
@@ -200,6 +207,8 @@ export const receipts = pgTable(
     // Tax that was added on top and spread over the items when saving (SPEC.md rule 6b); null if none.
     taxAddedCents: integer("tax_added_cents"),
     dateUnclear: boolean("date_unclear").notNull().default(false),
+    // The reading was unsure of the time, or could not read it; shown as "check" (rules 6d, 8a).
+    timeUnclear: boolean("time_unclear").notNull().default(false),
     // When the current reading started. A reading still going long after this was cut off by the
     // server time limit, so the receipt is shown as failed with Retry (SPEC.md rule 10).
     readingStartedAt: timestamp("reading_started_at", { withTimezone: true }),
@@ -225,7 +234,11 @@ export const receiptPhotos = pgTable(
   ],
 );
 
-/** One line on a receipt. Follows its category's sharing rule; there are no per item splits (SPEC.md rule 13). */
+/**
+ * One line on a receipt. Follows its category's sharing rule; there are no per item splits
+ * (SPEC.md rule 13). A line can be divided by quantity into separate items before saving (rule 8c),
+ * and a line matched to an OndeVai request belongs to that request instead of a category (rule 32).
+ */
 export const items = pgTable(
   "items",
   {
@@ -253,6 +266,27 @@ export const items = pgTable(
     // This item's share of tax added on top, already included in price_cents (SPEC.md rule 6b).
     // Shown as "incl. tax"; 0 when the receipt had no tax on top.
     taxShareCents: integer("tax_share_cents").notNull().default(0),
+    // How many were bought, and in what unit (SPEC.md rule 6c). price_cents stays the amount paid
+    // for the line and the only figure summed and split; quantity is information and the basis
+    // for splitting a line (rule 8c). Lines saved before Assignment 3 are 1 "each".
+    quantity: numeric("quantity", { precision: 8, scale: 3 }).notNull().default("1"),
+    unit: text("unit", { enum: ["each", "kg"] }).notNull().default("each"),
+    // Price of one unit (or one kg) as printed; null when the receipt does not show it (rule 6c).
+    unitPriceCents: integer("unit_price_cents"),
+    // Brand as read from the line, when the receipt shows one. Never matched on alone (rule 6c).
+    brand: text("brand"),
+    // The line this item was split from on the review screen, so its history can say
+    // "Split from 3 x Arroz agulha" (SPEC.md rules 8c and 14).
+    splitFromItemId: uuid("split_from_item_id").references((): AnyPgColumn => items.id, {
+      onDelete: "set null",
+    }),
+    // The OndeVai request and list item this line was matched to (SPEC.md rules 31, 32). Such a
+    // line has no category, is not split and is not in the balance. Both set or both null.
+    ondevaiRequestCode: text("ondevai_request_code"),
+    ondevaiItemId: integer("ondevai_item_id"),
+    // "unclear" when the matcher could not place the line for certain; Save is blocked until the
+    // person confirms it (rule 31). Null when there is nothing to confirm.
+    matchState: text("match_state", { enum: ["unclear"] }),
     // Null when set by the reading step.
     updatedBy: uuid("updated_by").references(() => users.id),
     // A leftover item removed by its payer in a closed period (SPEC.md rule 20). Kept, not erased,
@@ -266,6 +300,20 @@ export const items = pgTable(
     // An item has an existing category or a proposed one, never both.
     check("items_one_category", sql`${t.categoryId} is null or ${t.proposedCategory} is null`),
     check("items_discount_positive", sql`${t.discountCents} is null or ${t.discountCents} > 0`),
+    check("items_quantity_positive", sql`${t.quantity} > 0`),
+    // Rule 8c: only lines counted in units can be split, so a split part is never in kg.
+    check("items_split_each_only", sql`${t.splitFromItemId} is null or ${t.unit} = 'each'`),
+    // Rule 32: a line matched to OndeVai names both the request and the list item.
+    check(
+      "items_ondevai_pair",
+      sql`(${t.ondevaiRequestCode} is null) = (${t.ondevaiItemId} is null)`,
+    ),
+    // Rule 32: a line for OndeVai has no category and no proposed category.
+    check(
+      "items_ondevai_no_category",
+      sql`${t.ondevaiRequestCode} is null or (${t.categoryId} is null and ${t.proposedCategory} is null)`,
+    ),
+    index("items_ondevai_request").on(t.ondevaiRequestCode),
   ],
 );
 
@@ -354,15 +402,190 @@ export const payments = pgTable(
 /**
  * One row per receipt reading sent to Gemini, for the daily limit per person (SPEC.md rule 10a,
  * 20 a day, decided 10 Nov 2026). Retry counts too. Kept when the receipt is deleted, so deleting
- * receipts does not give more readings.
+ * receipts does not give more readings. A guest reading for OndeVai (rule 41) has no Distill user:
+ * it is counted by the helper's email instead, and all guest readings count toward the daily total
+ * per partner key.
  */
 export const readings = pgTable(
   "readings",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    userId: uuid("user_id").notNull().references(() => users.id),
+    userId: uuid("user_id").references(() => users.id),
+    // Set instead of user_id for a guest reading (SPEC.md rule 41).
+    helperEmail: text("helper_email"),
     receiptId: uuid("receipt_id").references(() => receipts.id, { onDelete: "set null" }),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("readings_user_started").on(t.userId, t.startedAt)],
+  (t) => [
+    index("readings_user_started").on(t.userId, t.startedAt),
+    index("readings_helper_started").on(t.helperEmail, t.startedAt),
+    // Every reading is counted against exactly one person: a member or a guest helper.
+    check("readings_one_reader", sql`(${t.userId} is null) <> (${t.helperEmail} is null)`),
+  ],
+);
+
+/* ---------------------------------------------------------------------------------------------
+ * OndeVai integration (Assignment 3, SPEC.md rules 27 to 45). Field names and ids follow the
+ * shared API contract with OndeVai (Google Doc "OndeVai x Distill: API Contract").
+ * ------------------------------------------------------------------------------------------- */
+
+/**
+ * A member's link to their OndeVai account (SPEC.md rules 27 to 29). One per user and one per
+ * OndeVai account (rule 28); connecting again replaces the row. Deleted on Disconnect. The OndeVai
+ * email is what Distill sends as the acting user in use case 1.
+ */
+export const ondevaiConnections = pgTable("ondevai_connections", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id),
+  connectionId: text("connection_id").notNull().unique(),
+  ondevaiEmail: text("ondevai_email").notNull().unique(),
+  firstName: text("first_name"),
+  connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * The OndeVai requests a member chose for one receipt (SPEC.md rule 30), with a copy of each
+ * request as OndeVai returned it (items, brand rules, allowed stores, first name). The copy lets
+ * matching and the saved receipt work while OndeVai is asleep.
+ */
+export const receiptOndevaiRequests = pgTable(
+  "receipt_ondevai_requests",
+  {
+    receiptId: uuid("receipt_id")
+      .notNull()
+      .references(() => receipts.id, { onDelete: "cascade" }),
+    requestCode: text("request_code").notNull(),
+    request: jsonb("request").notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.receiptId, t.requestCode] })],
+);
+
+/**
+ * A guest session for an OndeVai helper with no Distill account (SPEC.md rules 38 to 40). Created
+ * only through the API by OndeVai. Only a hash of the link token is stored, so the database alone
+ * cannot open a session. The link works once and lapses 2 minutes after creation if never opened;
+ * once opened the session lasts 10 minutes (rule 39). A new session for the same helper closes the
+ * old one (rule 40).
+ */
+export const guestSessions = pgTable(
+  "guest_sessions",
+  {
+    // "gs_" followed by random characters, as in the contract.
+    id: text("id").primaryKey(),
+    tokenHash: text("token_hash").notNull().unique(),
+    helperEmail: text("helper_email").notNull(),
+    // The requests OndeVai sent, in the shape of contract section 3.1.
+    requests: jsonb("requests").notNull(),
+    returnUrl: text("return_url").notNull(),
+    status: text("status", {
+      enum: ["created", "opened", "sent", "expired", "closed", "cancelled", "not_accepted"],
+    })
+      .notNull()
+      .default("created"),
+    createdAt: createdAt(),
+    linkExpiresAt: timestamp("link_expires_at", { withTimezone: true }).notNull(),
+    openedAt: timestamp("opened_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("guest_sessions_helper").on(t.helperEmail, t.createdAt),
+    // Rule 39: the session clock starts only when the link is opened.
+    check("guest_sessions_expiry_when_opened", sql`(${t.openedAt} is null) = (${t.expiresAt} is null)`),
+  ],
+);
+
+/**
+ * A receipt read in a guest session (SPEC.md rules 42 to 45). Kept apart from group receipts, so it
+ * can never appear in a group, period or balance (rule 45). The photo path is cleared when the photo
+ * is deleted after Send; a sent receipt is kept until delete_after (90 days, rule 44); an unsent one
+ * is deleted with its session when time runs out (rule 39). Its contract reference is "rcp_" + id.
+ */
+export const guestReceipts = pgTable("guest_receipts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  sessionId: text("session_id")
+    .notNull()
+    .references(() => guestSessions.id, { onDelete: "cascade" }),
+  storeName: text("store_name"),
+  purchaseDate: date("purchase_date"),
+  purchaseTime: time("purchase_time"),
+  totalCents: integer("total_cents"),
+  photoPath: text("photo_path"),
+  status: text("status", { enum: ["reading", "ready", "failed", "sent"] })
+    .notNull()
+    .default("reading"),
+  createdAt: createdAt(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  deleteAfter: timestamp("delete_after", { withTimezone: true }),
+});
+
+/**
+ * One line of a guest receipt. While the session is open every read line is here; at Send the
+ * lines not matched to a request are deleted, so only sent lines are kept (SPEC.md rule 44).
+ */
+export const guestLines = pgTable(
+  "guest_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    guestReceiptId: uuid("guest_receipt_id")
+      .notNull()
+      .references(() => guestReceipts.id, { onDelete: "cascade" }),
+    position: smallint("position").notNull(),
+    name: text("name").notNull(),
+    brand: text("brand"),
+    quantity: numeric("quantity", { precision: 8, scale: 3 }).notNull().default("1"),
+    unit: text("unit", { enum: ["each", "kg"] }).notNull().default("each"),
+    unitPriceCents: integer("unit_price_cents"),
+    priceCents: integer("price_cents").notNull(),
+    ondevaiRequestCode: text("ondevai_request_code"),
+    ondevaiItemId: integer("ondevai_item_id"),
+    matchState: text("match_state", { enum: ["unclear"] }),
+  },
+  (t) => [
+    index("guest_lines_receipt").on(t.guestReceiptId),
+    check("guest_lines_quantity_positive", sql`${t.quantity} > 0`),
+    check(
+      "guest_lines_ondevai_pair",
+      sql`(${t.ondevaiRequestCode} is null) = (${t.ondevaiItemId} is null)`,
+    ),
+  ],
+);
+
+/**
+ * One send of a receipt's lines for one OndeVai request (SPEC.md rules 33, 34, 36 and 43). All
+ * requests sent from one receipt share a send id, and a retry reuses it, so OndeVai never records a
+ * send twice. The row belongs to exactly one member receipt or one guest receipt. OndeVai's lookup
+ * by request code (contract 4.2) reads from here.
+ */
+export const ondevaiSends = pgTable(
+  "ondevai_sends",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // "snd_" followed by random characters, as in the contract.
+    sendId: text("send_id").notNull(),
+    receiptId: uuid("receipt_id").references(() => receipts.id),
+    guestReceiptId: uuid("guest_receipt_id").references(() => guestReceipts.id, {
+      onDelete: "cascade",
+    }),
+    requestCode: text("request_code").notNull(),
+    status: text("status", {
+      enum: ["sending", "sent", "waiting", "not_accepted", "cancelled", "moved_to_household"],
+    })
+      .notNull()
+      .default("sending"),
+    // OndeVai's error code and message from the last refusal, shown to the member (rule 34).
+    lastErrorCode: text("last_error_code"),
+    lastErrorMessage: text("last_error_message"),
+    attempts: integer("attempts").notNull().default(0),
+    lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("ondevai_sends_send_request").on(t.sendId, t.requestCode),
+    index("ondevai_sends_request").on(t.requestCode),
+    // A send belongs to a member receipt or a guest receipt, never both and never neither.
+    check("ondevai_sends_one_receipt", sql`(${t.receiptId} is null) <> (${t.guestReceiptId} is null)`),
+  ],
 );
