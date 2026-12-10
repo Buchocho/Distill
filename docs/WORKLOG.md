@@ -450,3 +450,16 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
 - Expected to fail when run (from reading the code, not yet tested): rejoining (E-10-07, E-10-09). `joinByToken` in `src/server/services/groups.ts` reuses the same membership row, so the user id is kept, but it overwrites `joined_on` and clears `left_on` and `removed_by`. The first stay is lost: in a period not yet agreed, the rejoiner's share of items bought before they left moves to the others, and who removed them is no longer shown.
 - Verified: documents only. Unit tests 139 passed, type check and lint clean on this commit before the change.
 - Left open: run the 35 pending checks; fix sign out scope, favicon and rejoining; signed in Playwright tests.
+
+## 2026-12-10: Assignment 3, step A3-1: SPEC change for the OndeVai integration
+
+- Goal: Assignment 3 asks for two course products to be integrated through REST APIs. Distill is paired with OndeVai (Simeon Killemaes), where neighbours bring along groceries for others. Before any code, the rules had to be written and approved.
+- How it was reached: several working sessions with Claude on 5 to 10 Dec 2026, including a meeting with Simeon on 9 Dec. Two joint proposal drafts, a handover note (Claude Docs) and a living API contract (Google Doc) record the decisions. Options considered and dropped: a merger, a linked household group in OndeVai, an upload screen inside OndeVai, account linking by email confirmation.
+- Prompts: "Execute 1" (write the SPEC change), then "Approved".
+- Changed (documents only, no code):
+  - New `docs/features/ondevai-integration.md`: the approved feature spec.
+  - SPEC.md: new rules 6c (quantity, unit price, brand), 6d (purchase time), 8c (splitting a line) and 27 to 45 (connecting accounts, use case 1, guest sessions); rules 1b, 6, 8, 10a and 13 extended; screens 0g, 3a and 8 added and 0f, 2, 3 and 7 changed; build steps A3-1 to A3-11; section 7 records the change; section 8b adds the date field visibility fix.
+  - BUSINESS_RULES.md: a row for every new or changed rule, all Not built, with the build step.
+- Decisions taken with the approval: guest results kept 90 days; 100 guest readings a day per partner key; the OndeVai section sits on the Group screen.
+- Verified: documents only; no code changed, so tests were not run.
+- Next: step A3-2, data model.
