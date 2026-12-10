@@ -1,7 +1,7 @@
 # Distill: business rules register
 
 Author: Maduabuchi Ogugua Dibiaezue
-Last updated: 16 Nov 2026, build step 7 (rules 8, 8b and 21a: a receipt is saved only when it adds up, corrections are kept, Agree waits for every receipt).
+Last updated: 10 Dec 2026, Assignment 3 step A3-1 (rules 6c, 6d, 8c and 27 to 45 added for the OndeVai integration and item quantities; changes to rules 1b, 6, 8, 10a and 13; none built yet).
 
 Each business rule in SPEC.md section 4, whether it is built, and the files that enforce it. Rule numbers are the SPEC.md numbers, so a code comment that says "SPEC.md rule 15" points to the same row here.
 
@@ -37,9 +37,12 @@ Status: **Built** (works and is tested or checked by hand), **Partly built** (so
 | 6 | Reading returns store, date, total, receipt number and items; an item's price is after its discount, the discount is information only; vouchers stay a negative line; tax is never its own item (6a, 6b) | Built: reading through Gemini, checked by `parseReading`; `items.discount_cents` holds the discount. Receipts saved before 10 Nov keep their Tax item | `src/server/integrations/gemini.ts`, `src/domain/receipts.ts` (`parseReading`), `src/domain/money.ts` (`parseAmount`) |
 | 6a | Tax inside the item prices is not an item and is never added again; the receipt's sums decide | Built | `reconcileTax` and `isTaxLine` in `src/domain/receipts.ts`, instructions in `src/server/integrations/gemini.ts`, `receipts.tax_included_cents`, `ReviewForm.tsx` |
 | 6b | Tax added on top is spread over the items by price on save, so it follows each item's rule | Built | `spreadTax` in `src/domain/receipts.ts`, `saveReceipt` in `src/server/services/receipts.ts`, `items.tax_share_cents`, `receipts.tax_added_cents`, review and saved receipt screens |
+| 6c | Quantity, unit, unit price and brand on every line; the line price is still what is summed and split; brand never matched alone | Not built (step A3-2 and A3-3) | |
+| 6d | Purchase time read, correctable, shown, sent to OndeVai | Not built (step A3-2 and A3-3) | |
 | 7 | Items get a category at product type level; new ones are created when the receipt is saved | Built: the level is set in the Gemini instructions (`src/server/integrations/gemini.ts`); matched ignoring capitals, otherwise kept as `items.proposed_category` until save; a new name can also be typed | `src/domain/receipts.ts` (`matchCategory`), `saveReceipt`, `ReviewForm.tsx`, `categories_name_per_group` and `items_one_category` in `src/server/db/schema.ts` |
 | 8 | Review shows items total against printed total; names, prices and total editable; a receipt is saved only when the items add up to the total exactly, and needs a total (changed 16 Nov) | Built: Save is closed on the screen and the API refuses the same receipts; the receipt stays unsaved, out of the accounts | `src/domain/receipts.ts` (`sumCheck`, `sumBlock`, `validateReview`), `saveReceipt` in `src/server/services/receipts.ts`, `ReviewForm.tsx` |
 | 8a | Never make up a number: unsure values marked, unreadable prices left empty, a suggested price from the total for the one in doubt, Save blocked while a price is empty (and by rule 8) | Built | `parseReading` and `suggestPrice` in `src/domain/receipts.ts`, instructions and answer format in `src/server/integrations/gemini.ts`, `items.reading_flag`, `receipts.total_unclear` and `date_unclear`, `ReviewForm.tsx` |
+| 8c | Split a line by quantity on review, payer only, before saving; parts add up exactly; kg lines not split; logged | Not built (step A3-4) | |
 | 8b | Corrections on a receipt in review are kept as they are made, on the receipt, and come back on any device; not in the accounts until saved; payer only | Built: kept about a second after typing stops and when the screen is hidden | `validateCorrections` in `src/domain/receipts.ts`, `keepCorrections` in `src/server/services/receipts.ts`, `PATCH /api/v1/receipts/{id}/review`, `ReviewForm.tsx` |
 | 9 | Saving is never blocked by unsorted items | Built: Leave unsorted in the category dropdown; unsorted count on Receipts and Home | `src/domain/receipts.ts` (`validateReview`), `saveReceipt`, `ReviewForm.tsx` |
 | 9a | One photo per receipt in this version; locked once saved | Built: one photo per receipt; saved receipts cannot be read or saved again. Several photos per receipt are not in the current scope (decided 22 Nov 2026) and may come in a future version | `src/server/services/receipts.ts`, `src/server/db/schema.ts` |
@@ -47,6 +50,7 @@ Status: **Built** (works and is tested or checked by hand), **Partly built** (so
 | 9c | Same store and receipt number cannot be saved twice; same store, date and total warns, even with different numbers | Built | `src/domain/receipts.ts` (`findDuplicate`), `saveReceipt` and `savedReceiptsFor` in `src/server/services/receipts.ts`, `ReviewForm.tsx`, `receipts.receipt_number` |
 | 10 | A failed reading keeps the receipt with status "failed" for retry; a reading cut off by the time limit shows as failed after 90 seconds | Built: Retry reads the same photo again | `readReceipt`, `getReceipt`, `listReceipts` in `src/server/services/receipts.ts`, `shownStatus` in `src/domain/receipts.ts`, `receipts.reading_started_at`, `ReadingStep.tsx` |
 | 10a | 20 readings a day per person, one at a time; Gemini busy shown as such | Built | `readingBlockedBy` and `READING_DAILY_LIMIT` in `src/domain/receipts.ts`, `readReceipt` in `src/server/services/receipts.ts`, `readings` table, `GeminiBusyError` in `src/server/integrations/gemini.ts`, `ReadingStep.tsx` |
+| 10a (10 Dec) | Guest readings count per helper email, plus 100 a day per partner key | Not built (step A3-9) | |
 
 ## Sharing (build step 3)
 
@@ -91,6 +95,33 @@ Status: **Built** (works and is tested or checked by hand), **Partly built** (so
 | 25 | Counts only after the person paid confirms; payer can cancel, person paid can decline while waiting (kept in the history as cancelled or declined, a decline shown on the period's line); confirmed is final; settled when all paid | Built | `confirmPayment`, `removePayment` (sets `removed_at`, `removed_by`), `settleIfPaid` in `src/server/services/payments.ts`; `isSettled` in `src/domain/payments.ts` |
 | 26 | Payment history, still owed, a yearly total per pair; paid and left per amount on the period screen | Built | `listPayments`, `periodPayments` in `src/server/services/payments.ts`; `yearTotals` in `src/domain/payments.ts`; `balance/payments/page.tsx` (waiting for you, history, totals), `balance/[ledgerId]/page.tsx` (confirmed and left per line) |
 | 0c | Home's Balance line shows the most pressing thing waiting (confirm a payment, a declined payment, a period to agree, a payment to record), otherwise when the period closes; no amounts | Built | `balanceLine` in `src/domain/home.ts`, `balanceSituation` in `src/server/services/payments.ts`, `groups/[groupId]/page.tsx` |
+
+## OndeVai integration (Assignment 3, build steps A3-5 to A3-11)
+
+| Rule | In short | Status | Enforced in |
+|---|---|---|---|
+| 1b (10 Dec) | Privacy page says what is shared with OndeVai | Not built (step A3-8) | |
+| 8 (10 Dec) | OndeVai lines count in the sum check with the group's lines | Not built (step A3-8) | |
+| 13 (10 Dec) | A line can be divided into items by quantity before saving; each part follows its category | Not built (step A3-4) | |
+| 27 | Connect one OndeVai account by signing in to OndeVai; one-time code exchanged; no email | Not built (step A3-7) | |
+| 28 | One to one; connecting again replaces | Not built (step A3-7) | |
+| 29 | Disconnect from either side; Reconnect shown on 403 not_connected | Not built (step A3-7) | |
+| 30 | "Is this receipt for OndeVai?" only when connected, group in EUR and requests accepted; Try again or Continue without OndeVai | Not built (step A3-8) | |
+| 31 | Model pairs lines with list items, code counts; one request per line; unclear lines confirmed before saving; brand rule; skipped and alternative | Not built (step A3-5) | |
+| 32 | OndeVai lines have no category, are not split, not in the balance | Not built (step A3-8) | |
+| 33 | Save never waits; send with retry for about 90 seconds; Waiting to send with Send again; same send id on retry | Not built (step A3-8) | |
+| 34 | Refusals shown with OndeVai's reason; no correction after saving | Not built (step A3-8) | |
+| 35 | Move to household, payer only, open period, logged | Not built (step A3-8) | |
+| 36 | OndeVai block on the saved receipt with send and request status | Not built (step A3-8) | |
+| 37 | Only matched lines are ever sent | Not built (step A3-8) | |
+| 38 | Guest sessions created only through the API with the partner key | Not built (step A3-9) | |
+| 39 | Link once, 2 minutes unopened; 10 minute session with timer and 5 minute warning; everything deleted on expiry | Not built (step A3-10) | |
+| 40 | Several requests per session; one session per helper | Not built (step A3-9) | |
+| 41 | Guest reading limits checked before the redirect | Not built (step A3-9) | |
+| 42 | Guest screen: scan, review, sent, time's up | Not built (step A3-10) | |
+| 43 | Guest send, correction after refusal within the time, redirect with result | Not built (step A3-10) | |
+| 44 | Photo deleted after send; lines, store, date, time, total and send id kept 90 days | Not built (step A3-9) | |
+| 45 | Guest data separate from group receipts | Not built (step A3-2) | |
 
 ## Architecture rules (ARCHITECTURE.md section 3; A8 from CLAUDE.md)
 
