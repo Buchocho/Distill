@@ -1,0 +1,25 @@
+// End to end tests for connecting an OndeVai account (SPEC.md rules 27 to 29), at a phone viewport.
+// The full connect flow needs a real Google sign in and OndeVai's live connect page, so it is
+// checked by hand on the live app (CLAUDE.md: tests never reach real services). These tests check
+// that every entry point refuses or redirects someone who is not signed in.
+
+import { expect, test } from "@playwright/test";
+
+const GROUP = "00000000-0000-0000-0000-000000000001";
+
+test("the OndeVai connection API refuses callers who are not signed in", async ({ request }) => {
+  for (const method of ["GET", "POST", "DELETE"] as const) {
+    const res = await request.fetch("/api/v1/me/ondevai", { method, data: method === "POST" ? { code: "x" } : undefined, maxRedirects: 0 });
+    expect(res.status(), method).toBe(401);
+  }
+});
+
+test("Connect OndeVai sends a signed out visitor to sign in, not to OndeVai", async ({ page }) => {
+  await page.goto(`/connect/ondevai/start?groupId=${GROUP}`);
+  await expect(page).toHaveURL(new RegExp(`/login\\?next=${encodeURIComponent(`/groups/${GROUP}/invite`)}`));
+});
+
+test("OndeVai's callback does nothing for a signed out visitor", async ({ page }) => {
+  await page.goto("/connect/ondevai/callback?code=abc&state=xyz");
+  await expect(page).toHaveURL(/\/login\?next=%2Fgroups/);
+});

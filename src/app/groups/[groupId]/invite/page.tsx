@@ -9,6 +9,8 @@
  * Someone who left does not see the invite link.
  * Also where a person changes the name they are shown as (DisplayNameForm, rule 1) and
  * where the group changes when accounts close (CloseRuleForm, rule 18), and Sign out (rule 1a).
+ * The OndeVai section connects or disconnects the person's OndeVai account (OndevaiSection, rules 27
+ * to 29); after a connect attempt the address carries ?ondevai=<outcome>, shown there in plain words.
  * Approved design: canvas "Group.dc.html", 16 Nov 2026.
  */
 
@@ -25,13 +27,16 @@ import { CloseRuleForm } from "./CloseRuleForm";
 import { SignOutButton } from "@/components/SignOutButton";
 import { LeaveGroup, RemoveMember } from "./MemberActions";
 import { longDate } from "@/domain/dates";
+import { connectMessage, parseOutcome } from "@/domain/ondevai";
+import { getConnection } from "@/server/services/ondevai";
+import { OndevaiSection } from "./OndevaiSection";
 
 export default async function Invite({ params, searchParams }: {
   params: Promise<{ groupId: string }>;
-  searchParams: Promise<{ new?: string }>;
+  searchParams: Promise<{ new?: string; ondevai?: string }>;
 }) {
   const { groupId } = await params;
-  const { new: isNew } = await searchParams;
+  const { new: isNew, ondevai } = await searchParams;
   const user = await requireUser(`/groups/${groupId}/invite`);
   const { group, members, openLedger, me } = await groupOr404(user.id, groupId);
   const current = me.leftOn === null;
@@ -49,6 +54,10 @@ export default async function Invite({ params, searchParams }: {
   const month = openLedger ? periodLabel(openLedger.startsOn, openLedger.endsOn, Number((await requestToday()).slice(0, 4))) : "";
   // Avatar colours cycle through these so each member gets a distinct circle in the header stack.
   const avatarBg = ["bg-orange", "bg-paper", "bg-sand"];
+  // The person's own OndeVai connection and, after a connect attempt, how it went (rule 27).
+  const connection = await getConnection(user.id);
+  const outcome = parseOutcome(ondevai);
+  const notice = outcome ? connectMessage(outcome, connection?.ondevaiEmail) : null;
 
   return (
     <main className="flex min-h-dvh flex-col bg-paper text-ink">
@@ -123,6 +132,11 @@ export default async function Invite({ params, searchParams }: {
             ))}
           </div>
         </div>
+
+        {current && (
+          <OndevaiSection groupId={groupId} email={connection?.ondevaiEmail ?? null}
+            notice={notice} noticeGood={outcome === "connected"} />
+        )}
 
         {/* Settings */}
         <div className="flex flex-col gap-2">

@@ -9,6 +9,9 @@ Authentication: the browser session cookie, or `Authorization: Bearer <Supabase 
 | GET | /health | App and database status. No sign in needed. |
 | GET | /me | The signed in user (with the name they are shown as) and their groups. |
 | PATCH | /me | Change the name the user is shown as in every group. Body `{ "displayName": "Butch" }`, 1 to 30 characters. |
+| GET | /me/ondevai | The user's OndeVai connection: `{ "connection": { "ondevaiEmail", "firstName", "connectedAt" } }`, or `{ "connection": null }` (SPEC.md rule 27). |
+| POST | /me/ondevai | Exchange a one-time code from OndeVai's connect page for the connection. Body `{ "code" }`. Replaces any older connection (rule 28). 400 when the code is unknown, used or expired; 503 when OndeVai does not answer. The Group screen uses `/connect/ondevai/start` and `/connect/ondevai/callback` instead, which also check the state. |
+| DELETE | /me/ondevai | Disconnect on both sides: OndeVai first, then Distill (rule 29). Harmless when not connected. 503 when OndeVai does not answer; the connection is then kept. |
 | GET | /groups | The user's groups. |
 | POST | /groups | Create a group. Body: `{ "name": "Rua das Flores 12", "closeRule": "month_end" \| "month_day" \| "weekly", "closeDay": number \| null, "currency": "EUR", "localDate": "2026-11-06" }`. `currency` is optional (default `EUR`) and must be a two decimal code from `src/domain/currencies.ts`. `localDate` is optional: the caller's own date, which starts the first ledger; without it the UTC date is used, and a date more than one day from UTC is refused. Opens the first ledger. |
 | GET | /groups/{groupId} | Group, members (`id`, `name`, `email`, `joinedOn`, `leftOn`, `removedBy`, including people who left) and open ledger. Members, current or past, only. |

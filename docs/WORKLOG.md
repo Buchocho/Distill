@@ -548,3 +548,19 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
 - Verified: type check, lint and unit tests run after the change (no code behaviour changed).
 - Open: Simeon updates his endpoint and example files (`error-store_unknown.json` and `error-store_not_allowed.json` removed, `storeNameAsPrinted` in the three receipt-match examples) before step A3-6 copies them; Render variable names; the contract's final approval date.
 
+## 2026-12-11: Assignment 3, step A3-7: Connect OndeVai
+
+- Goal: a user connects their Distill account to their OndeVai account from the Group screen, and can disconnect (SPEC.md rules 27 to 29, contract section 2).
+- Prompts: "It is saved, so go with A3-7" (the partner key added in Vercel as `ONDEVAI_PARTNER_KEY`, Production and Preview, by Maduabuchi; it is not in the code or this repository).
+- Changed:
+  - New `src/domain/ondevai.ts` (connect page address, reading OndeVai's redirect back with the state check, checking the exchange answer, notices) and `tests/unit/ondevai.test.ts` (12 tests).
+  - New `src/server/integrations/ondevai.ts`: `callOndevai`, the one function for every OndeVai call (partner key, acting user, 30 seconds, errors).
+  - New `src/server/services/ondevai.ts`: `getConnection`, `connectOndevai`, `disconnectOndevai`. `ServiceError` gets `unavailable` (503).
+  - New routes `/connect/ondevai/start` and `/connect/ondevai/callback` with a 10-minute server-only cookie holding the state and the group; new `GET, POST, DELETE /api/v1/me/ondevai`.
+  - Group screen: new ONDEVAI section (`invite/OndevaiSection.tsx`) between members and settings, for current members.
+  - `.env.example`: `ONDEVAI_PARTNER_KEY` (empty). New `tests/e2e/ondevai.spec.ts`.
+  - SPEC (A3-7 built), BUSINESS_RULES (27 and 28 built, 29 partly), CODE_MAP (also lists the unit test files for lines and matching, missed in earlier steps), API.md.
+- Verified: type check and lint clean; unit tests 184 passed (172 before). End to end: the API test passed; the two browser tests could not run here (Playwright's browser download is blocked in this workspace), so the same redirects were checked with curl against the dev server: Connect and the callback send a signed out visitor to sign in, and Connect with a bad group id goes to Your groups.
+- Not checked: the Group screen section was not looked at in a browser, and nothing has called OndeVai yet. Connecting works only from the live address, because OndeVai accepts only `https://distill-ma7f.vercel.app/` as the way back.
+- Open: reacting to `403 not_connected` (rule 29, "Reconnect OndeVai") comes in step A3-8 with the first calls that can get it.
+

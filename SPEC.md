@@ -175,7 +175,7 @@ Each step works end to end, with tests, before the next starts. A step is done o
 | A3-4 | Review: quantity on each line and Split (8c); visible date and time fields (6d) | 12 Dec | Done 10 Dec; checked by hand on the live app |
 | A3-5 | Matcher: model pairs lines with list items, code counts (31) | 13 Dec | Built 10 Dec, unit tested on OndeVai's demo lists; checked live in step A3-8 |
 | A3-6 | Shared contract example JSON files, agreed with OndeVai | 13 Dec | Not started |
-| A3-7 | Connect OndeVai (27 to 29) | 14 Dec | Not started |
+| A3-7 | Connect OndeVai (27 to 29) | 14 Dec | Built 11 Dec; to check by hand on the live app with OndeVai's demo account |
 | A3-8 | Use case 1 end to end (30 to 37) | 15 Dec | Not started |
 | A3-9 | Distill endpoints: GET /requests/{code}/lines, POST /guest-sessions | 15 Dec | Not started |
 | A3-10 | Guest screen (38 to 45) | 16 Dec | Not started |
