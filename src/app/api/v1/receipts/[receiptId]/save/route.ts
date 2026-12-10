@@ -1,7 +1,8 @@
 /**
  * POST /api/v1/receipts/{receiptId}/save: save a reviewed receipt (SPEC.md rules 7 to 9, stories
- * US2 and US5). Body: { storeName, receiptNumber, purchaseDate, totalCents, items: [{ name, priceCents,
- * discountCents, categoryId, proposedCategory }] }. discountCents is information only (rule 6).
+ * US2 and US5). Body: { storeName, receiptNumber, purchaseDate, totalCents, items: [{ id, name, priceCents,
+ * discountCents, categoryId, proposedCategory }] }. discountCents is information only (rule 6). id is the
+ * line's id from the reading, so its quantity, unit, unit price and brand are kept (rule 6c); optional.
  * Refused if the items do not add up to totalCents, or there is no total (rule 8).
  * Refused if the same store and receipt number is already saved in the group (rule 9c). Items may have no category. Members only. Documented in docs/API.md.
  */
@@ -30,6 +31,7 @@ function toSaveInput(body: Record<string, unknown>): SaveReceiptInput {
     items: list.map((raw) => {
       const i = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
       return {
+        id: textOrNull(i.id) ?? undefined,
         name: typeof i.name === "string" ? i.name : "",
         priceCents: typeof i.priceCents === "number" ? i.priceCents : Number.NaN,
         discountCents: typeof i.discountCents === "number" ? i.discountCents : null,

@@ -2,8 +2,9 @@
 import { describe, expect, it } from "vitest";
 import continente from "../fixtures/reading-continente.json";
 import usReceipt from "../fixtures/reading-us-tax-discount.json";
+import gaia from "../fixtures/reading-continente-gaia.json";
 import { parseAmount } from "@/domain/money";
-import { findDuplicate, matchCategory, parseReading, receiptNumberKey, receiptStatus, readingBlockedBy, unfinishedRow, reconcileTax, shownStatus, spreadTax, storeKey, suggestPrice, sumBlock, sumCheck, validateCorrections, validateReview } from "@/domain/receipts";
+import { findDuplicate, isClockTime, matchCategory, parseQuantity, parseReading, receiptNumberKey, receiptStatus, readingBlockedBy, unfinishedRow, reconcileTax, shownStatus, spreadTax, storeKey, suggestPrice, sumBlock, sumCheck, validateCorrections, validateReview } from "@/domain/receipts";
 
 describe("parseAmount", () => {
   it("reads both decimal styles", () => {
@@ -37,7 +38,11 @@ describe("parseReading", () => {
     expect(r.purchaseDate).toBe("2026-09-10");
     expect(r.totalCents).toBe(1290);
     expect(r.items).toHaveLength(7);
-    expect(r.items[6]).toEqual({ name: "Saco Plastico", priceCents: 10, discountCents: null, category: null, flag: null });
+    expect(r.items[6]).toEqual({
+      name: "Saco Plastico", priceCents: 10, discountCents: null, category: null, flag: null,
+      // A line of one unit: the printed price is the unit price (rule 6c).
+      quantity: "1", unit: "each", unitPriceCents: 10, brand: null,
+    });
     // The Twix line is already the price paid; its discount is kept for information only.
     expect(r.items[5]).toMatchObject({ name: "Snack Twix", priceCents: 108, discountCents: 37 });
     expect(sumCheck(r.items.map((i) => i.priceCents), r.totalCents).differenceCents).toBe(0);
@@ -52,7 +57,7 @@ describe("parseReading", () => {
     // A discount written as negative is still stored as a positive amount.
     expect(r.items[2]).toMatchObject({ priceCents: 1199, discountCents: 100 });
     expect(r.items[3].priceCents).toBe(-200);
-    expect(r.items[4]).toEqual({ name: "Sales tax", priceCents: 190, discountCents: null, category: "Tax", flag: null });
+    expect(r.items[4]).toMatchObject({ name: "Sales tax", priceCents: 190, discountCents: null, category: "Tax", flag: null });
     expect(sumCheck(r.items.map((i) => i.priceCents), r.totalCents)).toEqual({ itemsCents: 1837, differenceCents: 0 });
   });
   it("throws when there is nothing usable, so the receipt can be retried", () => {
@@ -270,7 +275,7 @@ describe("unclear readings (rule 8a)", () => {
 
 describe("tax inside the prices (rule 6a)", () => {
   const item = (name: string, priceCents: number, category: string | null = null, flag: "unclear" | "missing" | null = null) =>
-    ({ name, priceCents, discountCents: null, category, flag });
+    ({ name, priceCents, discountCents: null, category, flag, quantity: "1", unit: "each" as const, unitPriceCents: null, brand: null });
 
   it("drops the tax line when the items alone make the total (the Coldstone receipt, read right)", () => {
     const r = reconcileTax([item("FOUNDERS FAVOU", 910000), item("PLAIN WAFFLE", 90000), item("Tax", 111111, "Tax")], 1000000, 888889, 111111, false);
@@ -322,5 +327,75 @@ describe("readingBlockedBy (rule 10a)", () => {
     expect(readingBlockedBy(19, false)).toBeNull();
     expect(readingBlockedBy(20, false)).toMatch(/20 receipts today/);
     expect(readingBlockedBy(3, true)).toMatch(/still being read/);
+  });
+});
+
+describe("quantity, unit, unit price, brand and time (rules 6c, 6d)", () => {
+  // A real receipt: Continente, Vila Nova de Gaia, 29 Nov 2026 20:34, total 13,53, paid by card.
+  it("reads a weighed line, brands, the branch name and the time", () => {
+    const r = parseReading(gaia);
+    expect(r.storeName).toBe("CONTINENTE V NV GAIA");
+    expect(r.purchaseDate).toBe("2026-11-29");
+    expect(r.purchaseTime).toBe("20:34");
+    expect(r.timeUnclear).toBe(false);
+    expect(r.totalCents).toBe(1353);
+    expect(r.items).toHaveLength(8);
+    const banana = r.items.find((i) => i.name === "BANANA");
+    expect(banana).toMatchObject({ priceCents: 76, quantity: "0.64", unit: "kg", unitPriceCents: 119, brand: null });
+    expect(r.items.find((i) => i.name.startsWith("LEITE"))).toMatchObject({ brand: "Mimosa", quantity: "1", unit: "each", unitPriceCents: 119 });
+    // Continente's own brand, printed CNT.
+    expect(r.items.find((i) => i.name.startsWith("AMENDOIM"))?.brand).toBe("Continente");
+    // A pre-packed chicken sold by weight shows no weight on the receipt: one unit at the line price.
+    expect(r.items.find((i) => i.name.startsWith("FRANGO"))).toMatchObject({ quantity: "1", unit: "each", unitPriceCents: 543 });
+    // The items still add up to the printed total; quantity never changes what is summed.
+    expect(sumCheck(r.items.map((i) => i.priceCents), r.totalCents).differenceCents).toBe(0);
+  });
+
+  it("reads a count line (constructed: no real receipt with one yet)", () => {
+    const r = parseReading({
+      total: "1.78",
+      items: [{ name: "LEITE MG MIMOSA 1L", price: "1.78", quantity: "2", unit: "each", unit_price: "0.89", brand: "Mimosa" }],
+    });
+    expect(r.items[0]).toMatchObject({ quantity: "2", unit: "each", unitPriceCents: 89, priceCents: 178 });
+  });
+
+  it("falls back to one unit when the quantity is doubtful, and never works out a unit price", () => {
+    const r = parseReading({
+      items: [
+        { name: "A", price: "1.50", quantity: "1.5", unit: "each", unit_price: "1.00" },
+        { name: "B", price: "3.00", quantity: "abc" },
+        { name: "C", price: "3.00", quantity: "3", unit: "each" },
+        { name: "D", price: "2.00", quantity: "0.5", unit: "KG", unit_price: "0" },
+      ],
+    });
+    expect(r.items[0]).toMatchObject({ quantity: "1", unit: "each", unitPriceCents: 150 });
+    expect(r.items[1]).toMatchObject({ quantity: "1", unit: "each", unitPriceCents: 300 });
+    // Three units with no printed unit price: the 1,00 is not worked out.
+    expect(r.items[2]).toMatchObject({ quantity: "3", unit: "each", unitPriceCents: null });
+    expect(r.items[3]).toMatchObject({ quantity: "0.5", unit: "kg", unitPriceCents: null });
+  });
+
+  it("marks a missing or impossible time to check, and keeps none", () => {
+    expect(parseReading({ items: [{ name: "A", price: "1" }] })).toMatchObject({ purchaseTime: null, timeUnclear: true });
+    expect(parseReading({ time: "25:10", items: [{ name: "A", price: "1" }] })).toMatchObject({ purchaseTime: null, timeUnclear: true });
+    expect(parseReading({ time: "09:05", time_unclear: true, items: [{ name: "A", price: "1" }] })).toMatchObject({ purchaseTime: "09:05", timeUnclear: true });
+  });
+
+  it("parseQuantity reads a weight with three decimals, which parseAmount would take as thousands", () => {
+    expect(parseQuantity("0,640")).toBe("0.64");
+    expect(parseQuantity("2")).toBe("2");
+    expect(parseQuantity("2.0")).toBe("2");
+    expect(parseQuantity(1.25)).toBe("1.25");
+    expect(parseQuantity("0")).toBeNull();
+    expect(parseQuantity("-1")).toBeNull();
+    expect(parseQuantity("1000")).toBeNull();
+    expect(parseQuantity("1,2345")).toBeNull();
+  });
+
+  it("isClockTime accepts HH:MM only", () => {
+    expect(isClockTime("20:34")).toBe(true);
+    expect(isClockTime("00:00")).toBe(true);
+    expect(isClockTime("24:00")).toBe(false);
+    expect(isClockTime("8:05")).toBe(false);
   });
 });

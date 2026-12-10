@@ -1,0 +1,23 @@
+{
+  "store": "CONTINENTE V NV GAIA",
+  "receipt_number": "FS AMM001/358334",
+  "date": "2026-11-29",
+  "date_unclear": false,
+  "time": "20:34",
+  "time_unclear": false,
+  "total": "13.53",
+  "total_unclear": false,
+  "subtotal": "11.87",
+  "tax_total": "1.66",
+  "tax_included": true,
+  "items": [
+    { "name": "BAT FRIT LISA CAMPONESA LAY S 1", "price": "1.44", "discount": "0.25", "quantity": "1", "unit": "each", "unit_price": null, "brand": "Lay's", "category": "Crisps" },
+    { "name": "SNACK TWIX 50G", "price": "1.08", "discount": "0.37", "quantity": "1", "unit": "each", "unit_price": null, "brand": "Twix", "category": "Chocolate bars" },
+    { "name": "SAB.CARVAO 90G", "price": "0.99", "quantity": "1", "unit": "each", "unit_price": null, "brand": null, "category": "Soap" },
+    { "name": "LEITE UHT GORD MIMOSA B ESSEN 1", "price": "1.19", "quantity": "1", "unit": "each", "unit_price": null, "brand": "Mimosa", "category": "Milk" },
+    { "name": "BANANA", "price": "0.76", "quantity": "0.640", "unit": "kg", "unit_price": "1.19", "brand": null, "category": "Bananas" },
+    { "name": "AMENDOIM C/SAL CNT 200G", "price": "0.99", "quantity": "1", "unit": "each", "unit_price": null, "brand": "Continente", "category": "Peanuts" },
+    { "name": "PAO FORMA C/CODEA ESP TORRADAS", "price": "1.65", "quantity": "1", "unit": "each", "unit_price": null, "brand": null, "category": "Bread" },
+    { "name": "FRANGO ASSADO EMB. KG C/MOLHO P", "price": "5.43", "quantity": "1", "unit": "each", "unit_price": null, "brand": null, "category": "Roast chicken" }
+  ]
+}

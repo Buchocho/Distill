@@ -202,6 +202,11 @@ export async function readReceipt(
             proposedCategory: match?.proposed ?? null,
             // Unsure or unreadable prices are marked for the review screen (rule 8a).
             readingFlag: item.flag,
+            // Quantity, unit, unit price and brand as read (rule 6c).
+            quantity: item.quantity,
+            unit: item.unit,
+            unitPriceCents: item.unitPriceCents,
+            brand: item.brand,
           };
         }),
       );
@@ -212,9 +217,11 @@ export async function readReceipt(
           storeName: reading.storeName,
           receiptNumber: reading.receiptNumber,
           purchaseDate: reading.purchaseDate,
+          purchaseTime: reading.purchaseTime,
           totalCents: reading.totalCents,
           totalUnclear: reading.totalUnclear,
           dateUnclear: reading.dateUnclear,
+          timeUnclear: reading.timeUnclear,
           taxIncludedCents: reading.taxIncludedCents,
         })
         .where(eq(receipts.id, receiptId));
@@ -410,6 +417,16 @@ export async function keepCorrections(userId: string, receiptId: string, input: 
   return { receiptId, keptAt: new Date().toISOString() };
 }
 
+/**
+ * Quantity, unit, unit price and brand to keep for a saved line (SPEC.md rule 6c). A line the
+ * reading did not make (only possible through the API) is 1 "each" with no unit price or brand.
+ */
+function lineDetailsFrom(line: { quantity: string; unit: "each" | "kg"; unitPriceCents: number | null; brand: string | null } | undefined) {
+  return line
+    ? { quantity: line.quantity, unit: line.unit, unitPriceCents: line.unitPriceCents, brand: line.brand }
+    : { quantity: "1", unit: "each" as const, unitPriceCents: null, brand: null };
+}
+
 /** What the review screen sends when Save receipt is tapped. */
 export interface SaveReceiptInput {
   storeName: string;
@@ -480,7 +497,19 @@ export async function saveReceipt(userId: string, receiptId: string, input: Save
     const groupCats = await tx.select({ id: categories.id, name: categories.name }).from(categories).where(eq(categories.groupId, receipt.groupId));
     const catName = (item: (typeof input.items)[number]) =>
       item.proposedCategory ?? groupCats.find((c) => c.id === item.categoryId)?.name ?? null;
-    const spread = spreadTax(input.items, (item) => isTaxLine({ name: item.name, category: catName(item) }));
+    // Quantity, unit, unit price and brand are not edited on the review screen, so they are taken
+    // from the lines the reading made (rule 6c): by id, or by position for a caller that sends no ids.
+    const readLines = await tx
+      .select({ id: items.id, quantity: items.quantity, unit: items.unit, unitPriceCents: items.unitPriceCents, brand: items.brand })
+      .from(items)
+      .where(eq(items.receiptId, receiptId))
+      .orderBy(asc(items.position));
+    const sameCount = readLines.length === input.items.length;
+    const withDetails = input.items.map((item, i) => ({
+      ...item,
+      ...lineDetailsFrom((item.id ? readLines.find((l) => l.id === item.id) : undefined) ?? (sameCount ? readLines[i] : undefined)),
+    }));
+    const spread = spreadTax(withDetails, (item) => isTaxLine({ name: item.name, category: catName(item) }));
     if (spread.taxCents !== 0) {
       await tx.update(receipts).set({ taxAddedCents: spread.taxCents }).where(eq(receipts.id, receiptId));
     }
@@ -516,6 +545,10 @@ export async function saveReceipt(userId: string, receiptId: string, input: Save
         priceCents: item.priceCents,
         taxShareCents: item.taxShareCents,
         discountCents: item.discountCents,
+        quantity: item.quantity,
+        unit: item.unit,
+        unitPriceCents: item.unitPriceCents,
+        brand: item.brand,
         categoryId: item.categoryId ?? (item.proposedCategory ? idByKey.get(categoryKey(item.proposedCategory)) ?? null : null),
         proposedCategory: null,
       })),

@@ -262,6 +262,7 @@ export function ReviewForm(props: {
         purchaseDate: date || null,
         totalCents,
         items: rows.map((r, i) => ({
+          id: r.key,
           name: r.name,
           priceCents: prices[i],
           discountCents: r.discountCents,

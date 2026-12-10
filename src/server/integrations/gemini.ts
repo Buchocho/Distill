@@ -11,7 +11,9 @@
  * (architecture rule 7). Tests never call this; they use the sample answers in tests/fixtures.
  *
  * Business rules: SPEC.md rules 6 (what is read; an item's discount is attached to it and its
- * price is what was paid; tax lines are items only when tax is added on top, rule 6a), 8a (never make up a number: unsure values are
+ * price is what was paid; tax lines are items only when tax is added on top, rule 6a), 6c (quantity,
+ * unit, unit price and brand per line), 6d (purchase time), the store's own branch name for the
+ * OndeVai store check (rule 33, contract 3.2), 8a (never make up a number: unsure values are
  * flagged and unreadable prices left empty, added 10 Nov 2026) and 7 (category at product type level, from the
  * group's list or a proposed new one).
  */
@@ -28,10 +30,12 @@ export class GeminiBusyError extends Error {}
 const RESPONSE_SCHEMA = {
   type: "OBJECT",
   properties: {
-    store: { type: "STRING", nullable: true },
+    store: { type: "STRING", nullable: true, description: "The store's own name as printed, not the company's legal name or head office" },
     receipt_number: { type: "STRING", nullable: true, description: "The receipt's own document or transaction number as printed" },
     date: { type: "STRING", nullable: true, description: "Purchase date as YYYY-MM-DD" },
     date_unclear: { type: "BOOLEAN", description: "True if any part of the date was faded, cut off or guessed" },
+    time: { type: "STRING", nullable: true, description: "Time of the sale as HH:MM, 24 hour, as printed" },
+    time_unclear: { type: "BOOLEAN", description: "True if any digit of the time was faded, cut off or guessed" },
     total: { type: "STRING", nullable: true, description: "Final total paid, digits with a point, e.g. 12.90" },
     total_unclear: { type: "BOOLEAN", description: "True if any digit of the total was faded, cut off or guessed" },
     subtotal: { type: "STRING", nullable: true, description: "Amount before tax if printed (Bill Amount, Subtotal, Net), digits with a point" },
@@ -46,6 +50,10 @@ const RESPONSE_SCHEMA = {
           price: { type: "STRING", nullable: true, description: "Price paid for this item after its own discount, digits with a point; null if it cannot be read" },
           price_unclear: { type: "BOOLEAN", description: "True if any digit of this price was faded, cut off or guessed" },
           discount: { type: "STRING", nullable: true, description: "Discount on this item, digits with a point, or null" },
+          quantity: { type: "STRING", nullable: true, description: "How many, or the weight, as printed with a point, e.g. 2 or 0.640; 1 when not printed" },
+          unit: { type: "STRING", nullable: true, description: "each for a count, kg for a weight" },
+          unit_price: { type: "STRING", nullable: true, description: "Price of one unit or one kg as printed, digits with a point; null if not printed" },
+          brand: { type: "STRING", nullable: true, description: "Brand shown in the item name, or null" },
           category: { type: "STRING", nullable: true },
         },
         required: ["name"],
@@ -63,7 +71,18 @@ function instructions(categoryNames: readonly string[], today: string): string {
   const list = categoryNames.length > 0 ? categoryNames.map((n) => `- ${n}`).join("\n") : "(none yet)";
   return [
     "You read shop receipts for an app that splits shared shopping between people.",
-    "Return the store name, the purchase date (YYYY-MM-DD), the final total paid, the receipt number, and every line item.",
+    "Return the store name, the purchase date (YYYY-MM-DD), the time of the sale (HH:MM), the final total paid,",
+    "the receipt number, and every line item.",
+    "",
+    "Store: give the store's own name as printed, where the purchase was made. Chains often print the company's",
+    "legal name and head office address at the top (for example MODELO CONTINENTE HIPERMERCADOS S.A., RUA JOAO",
+    "MENDONCA ... SENHORA DA HORA); that is not the store. The store's own name is usually printed elsewhere, for",
+    "example in the card payment section (CONTINENTE V NV GAIA). Write it exactly as printed, abbreviations",
+    "included. If only the chain's name is printed, give the chain's name (Continente). Never give a head office.",
+    "",
+    "Time: the time printed with the receipt's date and number (for example 29/11/2026 20:34), as HH:MM.",
+    "If the card payment section prints a different time, use the one next to the receipt's date and number.",
+    "Null if no time is printed.",
     "",
     `Today is ${today}. A receipt is almost always from today or the last few weeks.`,
     "Shops print dates in different orders: day/month/year, month/day/year, and year/month/day",
@@ -74,6 +93,19 @@ function instructions(categoryNames: readonly string[], today: string): string {
     "(for example FS 0123/456789, Fatura simplificada no., Trans #, Receipt #). Not a tax or VAT",
     "number, not the ATCUD code, not a phone number, not a card number. Null if there is none.",
     "Write each item name as printed. Write amounts with digits and a point, for example 12.90.",
+    "",
+    "Quantity, unit and unit price: some lines print how many or how much was bought on a line of their own,",
+    "under the item name. Never list that line as an item.",
+    "- A count, for example 2 X 0,89: quantity 2, unit each, unit_price 0.89, price the line's total (1.78).",
+    "- A weight, for example 0,640 X 1,19 under BANANA: quantity 0.640, unit kg, unit_price 1.19 (the price",
+    "  per kg), price the line's total (0.76).",
+    "- Nothing printed: quantity 1, unit each, unit_price null. A name that only mentions kg (FRANGO ASSADO EMB. KG)",
+    "  with no weight printed is quantity 1, unit each.",
+    "Never work out a unit price or a quantity that is not printed.",
+    "",
+    "Brand: the brand in the item name when one is clearly there (MIMOSA, TWIX, LAY S), written as the brand",
+    "is normally spelled (Mimosa, Twix, Lay's). Continente's own brand is often printed CNT: give Continente.",
+    "Null when there is no brand.",
     "",
     "Discounts on an item are never items of their own. Attach each one to the item it belongs to:",
     "- price is what was actually paid for that item after its discount;",
@@ -109,9 +141,9 @@ function instructions(categoryNames: readonly string[], today: string): string {
     "If something cannot be read, set it to null rather than guessing.",
     "",
     "Never make up a number. Faded, smudged, folded or cut off digits are common on these receipts.",
-    "For every price, the total and the date, say whether you are sure of every digit:",
+    "For every price, the total, the date and the time, say whether you are sure of every digit:",
     "- If you can read it but any digit is faded, cut off or uncertain, give your best reading",
-    "  and set price_unclear (or total_unclear, date_unclear) to true.",
+    "  and set price_unclear (or total_unclear, date_unclear, time_unclear) to true.",
     "- If you cannot read a price at all, set price to null and price_unclear to true.",
     "  Do not fill it in from other numbers on the receipt; the person will check it.",
     "Still list the item by its name, even when its price is missing.",
