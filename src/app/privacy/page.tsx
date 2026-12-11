@@ -2,7 +2,8 @@
  * Privacy page. Route: /privacy. Public, no sign in (SPEC.md rule 1b, build step 7).
  * Why it matters: Google requires a privacy page before the sign in can leave testing mode and be
  * used by anyone, including the teacher for the demo. It says in plain words what Distill keeps,
- * who else handles it (Supabase, Vercel, Google sign in, Google Gemini), and how to have it deleted.
+ * who else handles it (Supabase, Vercel, Google sign in, Google Gemini, OndeVai), and how to have it deleted.
+ * The OndeVai part says what is shared when a member connects OndeVai (SPEC.md rule 37, added 11 Dec 2026).
  */
 
 import type { Metadata } from "next";
@@ -48,11 +49,17 @@ export default function Privacy() {
             <b>Google Gemini</b> reads each receipt photo to list its items. The photo is sent to Google for that, under the{" "}
             <a href="https://ai.google.dev/gemini-api/terms">Gemini API terms</a>. Photograph only the receipt, not cards or other papers.
           </li>
+          <li>
+            <b>OndeVai</b>, only if you connect your OndeVai account on the Group screen. Distill keeps your OndeVai email and first name.
+            When you mark a receipt as including shopping for a neighbour, Distill sends OndeVai only that neighbour&apos;s lines,
+            with the store name, date, time and total printed on the receipt. Your household&apos;s lines, categories, members and
+            balance are never sent. Disconnect at any time on the Group screen.
+          </li>
         </ul>
       </section>
       <section>
         <h2>Cookies</h2>
-        <p>Two, both needed for the app to work: the sign in cookie, and one holding your device&apos;s date so periods close on your local date. No analytics or advertising cookies.</p>
+        <p>Two, both needed for the app to work: the sign in cookie, and one holding your device&apos;s date so periods close on your local date. A third lasts 10 minutes while you connect OndeVai, to check the answer comes from your own request. No analytics or advertising cookies.</p>
       </section>
       <section>
         <h2>How long, and deleting it</h2>

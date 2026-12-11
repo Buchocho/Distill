@@ -21,9 +21,10 @@
  */
 
 import "server-only";
-import { and, asc, count, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
-import { categories, categoryChanges, groups, itemChanges, items, ledgers, readings, receiptPhotos, receipts, users } from "@/server/db/schema";
+import { categories, categoryChanges, groups, itemChanges, items, ledgers, ondevaiSends, readings, receiptPhotos, receipts, users } from "@/server/db/schema";
 import { canSplit, splitLine } from "@/domain/lines";
 import { categoryKey, findDuplicate, isTaxLine, readingBlockedBy, matchCategory, parseReading, type ReviewItem, shownStatus, spreadTax, validateCorrections, validateReview } from "@/domain/receipts";
 import { GeminiBusyError, readReceiptPhotos } from "@/server/integrations/gemini";
@@ -68,7 +69,8 @@ export function assertOwnReceipt(receipt: { createdBy: string }, userId: string)
  */
 export async function listReceipts(userId: string, groupId: string) {
   await assertMember(userId, groupId);
-  const unsorted = sql<number>`count(${items.id}) filter (where ${items.categoryId} is null and ${items.deletedAt} is null)`.mapWith(Number);
+  // Lines for an OndeVai neighbour have no category on purpose and are not unsorted (rule 32).
+  const unsorted = sql<number>`count(${items.id}) filter (where ${items.categoryId} is null and ${items.deletedAt} is null and ${items.ondevaiRequestCode} is null)`.mapWith(Number);
   // For the Unfinished reason on a receipt in review (rules 8 and 8a): what the items add up to,
   // and how many prices the reading could not see.
   const itemsCents = sql<number>`coalesce(sum(${items.priceCents}) filter (where ${items.deletedAt} is null), 0)`.mapWith(Number);
@@ -407,15 +409,20 @@ export async function keepCorrections(userId: string, receiptId: string, input: 
       })
       .where(and(eq(receipts.id, receiptId), eq(receipts.status, "ready")));
     // The lines are the ones the reading made: corrected in place, so their ids and order hold.
+    // A line matched to an OndeVai request never takes a category (rule 32).
+    const forOndevai = new Set(
+      (await tx.select({ id: items.id }).from(items).where(and(eq(items.receiptId, receiptId), isNotNull(items.ondevaiRequestCode)))).map((l) => l.id),
+    );
     for (const item of input.items) {
+      const neighbour = forOndevai.has(item.id);
       await tx
         .update(items)
         .set({
           name: item.name.trim(),
           priceCents: item.priceCents ?? 0,
           discountCents: item.discountCents,
-          categoryId: item.categoryId,
-          proposedCategory: item.categoryId === null ? item.proposedCategory : null,
+          categoryId: neighbour ? null : item.categoryId,
+          proposedCategory: neighbour || item.categoryId !== null ? null : item.proposedCategory,
           readingFlag: item.priceCents === null ? "missing" : item.unclear ? "unclear" : null,
         })
         .where(and(eq(items.id, item.id), eq(items.receiptId, receiptId)));
@@ -551,6 +558,12 @@ export async function saveReceipt(userId: string, receiptId: string, input: Save
     }
   }
   if (Object.keys(errors).length > 0) throw new ServiceError("invalid", "Check the receipt.", errors);
+  // A line the matcher was unsure of waits for the member's answer before saving (rule 31).
+  const [{ unclear }] = await db
+    .select({ unclear: count() })
+    .from(items)
+    .where(and(eq(items.receiptId, receiptId), eq(items.matchState, "unclear")));
+  if (unclear > 0) throw new ServiceError("invalid", "Confirm the lines marked for OndeVai first.");
 
   return db.transaction(async (tx) => {
     // Lock the receipt first, so two people tapping Save at once cannot both save it.
@@ -580,18 +593,28 @@ export async function saveReceipt(userId: string, receiptId: string, input: Save
     // Quantity, unit, unit price and brand are not edited on the review screen, so they are taken
     // from the lines the reading made (rule 6c): by id, or by position for a caller that sends no ids.
     const readLines = await tx
-      .select({ id: items.id, name: items.name, quantity: items.quantity, unit: items.unit, unitPriceCents: items.unitPriceCents, brand: items.brand, splitFromItemId: items.splitFromItemId })
+      .select({ id: items.id, name: items.name, quantity: items.quantity, unit: items.unit, unitPriceCents: items.unitPriceCents, brand: items.brand, splitFromItemId: items.splitFromItemId, ondevaiRequestCode: items.ondevaiRequestCode, ondevaiItemId: items.ondevaiItemId })
       .from(items)
       .where(eq(items.receiptId, receiptId))
       .orderBy(asc(items.position));
     const sameCount = readLines.length === input.items.length;
     const lineFor = (item: (typeof input.items)[number], i: number) =>
       (item.id ? readLines.find((l) => l.id === item.id) : undefined) ?? (sameCount ? readLines[i] : undefined);
-    const withDetails = input.items.map((item, i) => ({
-      ...item,
-      ...lineDetailsFrom(lineFor(item, i)),
-      readId: lineFor(item, i)?.id ?? null,
-    }));
+    // A line matched to an OndeVai request keeps its request and list item, and has no category,
+    // so it stays out of the household's split (rules 31 and 32). The screen does not send these.
+    const withDetails = input.items.map((item, i) => {
+      const read = lineFor(item, i);
+      const neighbour = read?.ondevaiRequestCode != null;
+      return {
+        ...item,
+        ...lineDetailsFrom(read),
+        categoryId: neighbour ? null : item.categoryId,
+        proposedCategory: neighbour ? null : item.proposedCategory,
+        ondevaiRequestCode: read?.ondevaiRequestCode ?? null,
+        ondevaiItemId: read?.ondevaiItemId ?? null,
+        readId: read?.id ?? null,
+      };
+    });
     const spread = spreadTax(withDetails, (item) => isTaxLine({ name: item.name, category: catName(item) }));
     if (spread.taxCents !== 0) {
       await tx.update(receipts).set({ taxAddedCents: spread.taxCents }).where(eq(receipts.id, receiptId));
@@ -634,8 +657,18 @@ export async function saveReceipt(userId: string, receiptId: string, input: Save
         brand: item.brand,
         categoryId: item.categoryId ?? (item.proposedCategory ? idByKey.get(categoryKey(item.proposedCategory)) ?? null : null),
         proposedCategory: null,
+        ondevaiRequestCode: item.ondevaiRequestCode,
+        ondevaiItemId: item.ondevaiItemId,
       })),
     ).returning({ id: items.id });
+
+    // One send to OndeVai per chosen request that has lines, all with one send id, so a retry is
+    // never recorded twice (rule 33). Sending happens after the save, never inside it.
+    const withLines = [...new Set(spread.items.map((i) => i.ondevaiRequestCode).filter((c): c is string => c !== null))];
+    if (withLines.length > 0) {
+      const sendId = `snd_${randomBytes(8).toString("hex")}`;
+      await tx.insert(ondevaiSends).values(withLines.map((requestCode) => ({ sendId, receiptId, requestCode })));
+    }
 
     // Lines split on the review screen keep their link to the line they came from, and each part
     // shows "Split from 3 x ARROZ AGULHA" in its history (rules 8c and 14). Saving gives the lines

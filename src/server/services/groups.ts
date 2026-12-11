@@ -74,7 +74,7 @@ async function stillToSettle(groupId: string, m: Membership): Promise<boolean> {
       .select({ payerId: receipts.paidBy, purchaseDate: receipts.purchaseDate, savedAt: receipts.savedAt })
       .from(items)
       .innerJoin(receipts, eq(receipts.id, items.receiptId))
-      .where(and(eq(receipts.ledgerId, l.id), eq(receipts.status, "saved"), isNull(items.deletedAt)));
+      .where(and(eq(receipts.ledgerId, l.id), eq(receipts.status, "saved"), isNull(items.deletedAt), isNull(items.ondevaiRequestCode)));
     const involved = rows.some(
       (r) => r.payerId === m.userId || membersOn([m], itemDay(r.purchaseDate, r.savedAt?.toISOString().slice(0, 10) ?? null, l.startsOn)).length > 0,
     );

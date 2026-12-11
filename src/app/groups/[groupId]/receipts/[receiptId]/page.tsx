@@ -13,6 +13,9 @@
  *   be sorted, and once everyone agreed nothing changes (rule 20); removed items are struck through.
  *   Each item shows its quantity when it is more than one unit or a weight, and the receipt shows
  *   the time printed on it next to the date (rules 6c and 6d, added 10 Dec 2026).
+ * - OndeVai (use case 1, SPEC.md rules 30 to 36, added 11 Dec 2026): in review, lines matched to a
+ *   neighbour's request are marked for them; once saved, those lines are left out of the items and
+ *   shown in an OndeVai block with the send status, where they are sent (OndevaiBlock).
  * Dark like the rest of the Receipts journey (approved design, Review2). Members only.
  */
 
@@ -29,6 +32,9 @@ import { ReadingStep } from "./ReadingStep";
 import { ReviewForm } from "./ReviewForm";
 import { longDate } from "@/domain/dates";
 import { quantityLabel } from "@/domain/lines";
+import { ondevaiBlock } from "@/server/services/ondevaiReceipts";
+import { getConnection } from "@/server/services/ondevai";
+import { OndevaiBlock } from "./OndevaiBlock";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +59,12 @@ export default async function ReviewReceipt({ params }: { params: Promise<{ grou
   const mine = receipt.createdBy === user.id;
   // Someone who left can see receipts but not change categories (rule 2e).
   const current = data.members.find((m) => m.id === user.id)?.leftOn === null;
+  // The OndeVai requests on this receipt (rules 30 and 36). No call to OndeVai here, so the page
+  // never waits for it; the block asks OndeVai itself once on screen.
+  const ondevai = await ondevaiBlock(user.id, receiptId);
+  // In review, the member may match the receipt to OndeVai if they are connected and the group is in euros (rule 30).
+  const canAsk = mine && receipt.status === "ready" && currency === "EUR" && (await getConnection(user.id)) !== null;
+  const householdItems = data.items.filter((i) => i.ondevaiRequestCode === null);
 
   // The return draws the back link and title, then the part that matches the receipt's state.
   return (
@@ -73,7 +85,8 @@ export default async function ReviewReceipt({ params }: { params: Promise<{ grou
             purchaseDate={receipt.purchaseDate} purchaseTime={receipt.purchaseTime} totalCents={receipt.totalCents}
             totalUnclear={receipt.totalUnclear} dateUnclear={receipt.dateUnclear} timeUnclear={receipt.timeUnclear} taxIncludedCents={receipt.taxIncludedCents}
             items={data.items} categories={data.categories} photoCount={data.photoCount}
-            receiptNumber={receipt.receiptNumber} saved={data.saved} />
+            receiptNumber={receipt.receiptNumber} saved={data.saved}
+            ondevai={{ requests: ondevai.requests.map((q) => ({ code: q.code, requesterFirstName: q.requesterFirstName })), canAsk }} />
         )}
 
         {!mine && receipt.status !== "saved" && (
@@ -96,7 +109,7 @@ export default async function ReviewReceipt({ params }: { params: Promise<{ grou
               </div>
             </div>
             <ul className="rounded-2xl bg-dark-card px-4">
-              {data.items.map((item) => {
+              {householdItems.map((item) => {
                 const changes = data.history.filter((h) => h.itemId === item.id);
                 // Open period: any item can move. Closed, not agreed: only unsorted items (rule 20).
                 const canChange = current && !item.deletedAt && (data.periodStage === "open" || (data.periodStage === "closed" && item.categoryId === null));
@@ -130,6 +143,9 @@ export default async function ReviewReceipt({ params }: { params: Promise<{ grou
                 );
               })}
             </ul>
+            {ondevai.requests.length > 0 && (
+              <OndevaiBlock receiptId={receipt.id} groupId={groupId} currency={currency} mine={mine && current} initial={ondevai.requests} />
+            )}
             {receipt.taxAddedCents !== null && (
               <p className="mx-1 text-[13px] text-sand">Tax of {formatMoney(receipt.taxAddedCents, currency)} was added on top. It is spread over the items by price, so each item&apos;s tax follows its rule.</p>
             )}

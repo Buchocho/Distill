@@ -77,7 +77,8 @@ export async function ledgerItems(ledgerId: string) {
     })
     .from(items)
     .innerJoin(receipts, eq(receipts.id, items.receiptId))
-    .where(and(eq(receipts.ledgerId, ledgerId), eq(receipts.status, "saved"), isNull(items.deletedAt)))
+    // Lines for an OndeVai neighbour are not the household's and stay out of every count (rule 32).
+    .where(and(eq(receipts.ledgerId, ledgerId), eq(receipts.status, "saved"), isNull(items.deletedAt), isNull(items.ondevaiRequestCode)))
     .orderBy(asc(receipts.savedAt), asc(items.position));
 }
 
@@ -103,7 +104,7 @@ export async function openPeriodItems(groupId: string) {
     .from(items)
     .innerJoin(receipts, eq(receipts.id, items.receiptId))
     .innerJoin(ledgers, eq(ledgers.id, receipts.ledgerId))
-    .where(and(eq(receipts.groupId, groupId), eq(receipts.status, "saved"), eq(ledgers.status, "open"), isNull(items.deletedAt)))
+    .where(and(eq(receipts.groupId, groupId), eq(receipts.status, "saved"), eq(ledgers.status, "open"), isNull(items.deletedAt), isNull(items.ondevaiRequestCode)))
     .orderBy(asc(receipts.savedAt), asc(items.position));
   if (!open) return [];
   const rules = await rulesForGroup(groupId);
@@ -274,6 +275,8 @@ export async function changeItemCategory(userId: string, itemId: string, categor
   await assertCurrentMember(userId, row.receipt.groupId);
   if (row.receipt.status !== "saved") throw new ServiceError("invalid", "Save the receipt first.");
   if (row.item.deletedAt) throw new ServiceError("invalid", "This item was removed.");
+  // A neighbour's line on OndeVai has no category (rule 32); it comes back through Move to household.
+  if (row.item.ondevaiRequestCode) throw new ServiceError("invalid", "This line is for OndeVai.");
   const stage = periodStage(row.ledger);
   if (stage === "agreed" || stage === "settled") throw new ServiceError("invalid", "Everyone has agreed this period. Its items can no longer change.");
   if (stage === "closed" && row.item.categoryId !== null) {
@@ -316,6 +319,7 @@ export async function deleteItem(userId: string, itemId: string) {
   // Someone who left can see items but not change them (rule 2e).
   await assertCurrentMember(userId, row.receipt.groupId);
   if (row.item.deletedAt) return { itemId };
+  if (row.item.ondevaiRequestCode) throw new ServiceError("invalid", "This line is for OndeVai.");
   if (periodStage(row.ledger) !== "closed") throw new ServiceError("invalid", "Items can only be removed from a closed period before everyone agrees.");
   if (row.item.categoryId !== null) throw new ServiceError("invalid", "Only items without a category can be removed.");
   if (row.receipt.paidBy !== userId) throw new ServiceError("forbidden", "Only the person who paid for this receipt can remove its items.");

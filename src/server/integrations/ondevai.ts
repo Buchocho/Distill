@@ -9,7 +9,7 @@
  */
 
 import "server-only";
-import { ONDEVAI_API, errorCode } from "@/domain/ondevai";
+import { ONDEVAI_API, errorCode, errorMessage } from "@/domain/ondevai";
 
 /** How long Distill waits for one answer from OndeVai (contract section 1). */
 const TIMEOUT_MS = 30_000;
@@ -21,9 +21,12 @@ const TIMEOUT_MS = 30_000;
  */
 export class OndevaiUnavailableError extends Error {}
 
-/** OndeVai answered with an error from the contract's lists, for example 422 code_invalid. */
+/**
+ * OndeVai answered with an error from the contract's lists, for example 422 code_invalid. `reason`
+ * is OndeVai's own sentence, which the contract says may be shown to a user (section 1).
+ */
 export class OndevaiRefusedError extends Error {
-  constructor(public readonly status: number, public readonly code: string | null) {
+  constructor(public readonly status: number, public readonly code: string | null, public readonly reason: string | null = null) {
     super(`OndeVai refused: ${status} ${code ?? "no code"}`);
   }
 }
@@ -64,5 +67,5 @@ export async function callOndevai(
   if (res.ok) return body;
   // 500 is safe to retry once, like 503 (contract section 1), so both count as unavailable.
   if (res.status === 503 || res.status === 500) throw new OndevaiUnavailableError(`OndeVai answered ${res.status}`);
-  throw new OndevaiRefusedError(res.status, errorCode(body));
+  throw new OndevaiRefusedError(res.status, errorCode(body), errorMessage(body));
 }

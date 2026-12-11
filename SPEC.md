@@ -173,10 +173,10 @@ Each step works end to end, with tests, before the next starts. A step is done o
 | A3-2 | Data model: quantity, unit, unit price, brand, split origin and OndeVai assignment on items; purchase time; connections, sends, guest sessions, guest receipts | 11 Dec | Done 10 Dec (migration 0018) |
 | A3-3 | Reading returns quantity, unit, unit price, brand and purchase time (6c, 6d) | 11 Dec | Done 10 Dec; checked by hand on the live app 10 Dec (real receipt read as CONTINENTE V NV GAIA); store check dropped by agreement with OndeVai (rule 32a) |
 | A3-4 | Review: quantity on each line and Split (8c); visible date and time fields (6d) | 12 Dec | Done 10 Dec; checked by hand on the live app |
-| A3-5 | Matcher: model pairs lines with list items, code counts (31) | 13 Dec | Built 10 Dec, unit tested on OndeVai's demo lists; checked live in step A3-8 |
-| A3-6 | Shared contract example JSON files, agreed with OndeVai | 13 Dec | Not started |
-| A3-7 | Connect OndeVai (27 to 29) | 14 Dec | Built 11 Dec; to check by hand on the live app with OndeVai's demo account |
-| A3-8 | Use case 1 end to end (30 to 37) | 15 Dec | Not started |
+| A3-5 | Matcher: model pairs lines with list items, code counts (31) | 13 Dec | Built 10 Dec, unit tested on OndeVai's demo lists; model pairing to check live with a real receipt |
+| A3-6 | Shared contract example JSON files, agreed with OndeVai | 13 Dec | Dropped 11 Dec by Maduabuchi: tested against OndeVai on the live app instead. The send body was checked against the contract's 3.2 example in unit tests |
+| A3-7 | Connect OndeVai (27 to 29) | 14 Dec | Done. Checked by hand on the live app 11 Dec with OndeVai's demo account: connect, cancel and disconnect from Distill work. A disconnect made in OndeVai shows in Distill only on its next call (raised with OndeVai) |
+| A3-8 | Use case 1 end to end (30 to 37) | 15 Dec | Built 11 Dec; checked on a scratch database with a fake OndeVai. To check live: needs OndeVai's 3.2 endpoint and a request Pedro accepted before the receipt's purchase time |
 | A3-9 | Distill endpoints: GET /requests/{code}/lines, POST /guest-sessions | 15 Dec | Not started |
 | A3-10 | Guest screen (38 to 45) | 16 Dec | Not started |
 | A3-11 | Contract, integration and end to end tests on the live apps, including OndeVai down | 17 Dec | Not started |
