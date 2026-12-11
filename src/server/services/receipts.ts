@@ -41,7 +41,7 @@ const RECENT_LIMIT = 30;
  * Loads a receipt for a member of its group, or stops with "not found". Anyone who is not a member
  * gets the same answer as for a receipt that does not exist (architecture rule 4).
  */
-async function receiptForMember(userId: string, receiptId: string) {
+export async function receiptForMember(userId: string, receiptId: string) {
   if (!UUID.test(receiptId)) throw new ServiceError("not_found", "Receipt not found.");
   const [receipt] = await db.select().from(receipts).where(eq(receipts.id, receiptId));
   if (!receipt) throw new ServiceError("not_found", "Receipt not found.");
@@ -55,7 +55,7 @@ async function receiptForMember(userId: string, receiptId: string) {
  * Stops unless the user is the one who scanned the receipt. Only they can read, review, save or
  * delete it before it is saved: it is their purchase (SPEC.md rule 4). Other members can view it.
  */
-function assertOwnReceipt(receipt: { createdBy: string }, userId: string) {
+export function assertOwnReceipt(receipt: { createdBy: string }, userId: string) {
   if (receipt.createdBy !== userId) {
     throw new ServiceError("forbidden", "Only the person who scanned this receipt can change it.");
   }
@@ -447,39 +447,50 @@ export async function splitItem(userId: string, itemId: string, count: number) {
   if (!Number.isInteger(count) || count < 1 || count > Number(line.quantity) - 1) {
     throw new ServiceError("invalid", "Check how many go to the new line.", { count: `Choose 1 to ${Number(line.quantity) - 1}.` });
   }
-  const parts = splitLine(line, count);
+  return db.transaction((tx) => insertSplit(tx, line, count, userId));
+}
 
-  return db.transaction(async (tx) => {
-    // Make room just below the line, so the new part sits next to it on the screen.
-    await tx
-      .update(items)
-      .set({ position: sql`${items.position} + 1` })
-      .where(and(eq(items.receiptId, line.receiptId), sql`${items.position} > ${line.position}`));
-    await tx
-      .update(items)
-      .set({ quantity: parts.kept.quantity, priceCents: parts.kept.priceCents, discountCents: parts.kept.discountCents, updatedBy: userId, updatedAt: new Date() })
-      .where(eq(items.id, line.id));
-    const [created] = await tx
-      .insert(items)
-      .values({
-        receiptId: line.receiptId,
-        position: line.position + 1,
-        name: line.name,
-        brand: line.brand,
-        unit: line.unit,
-        unitPriceCents: line.unitPriceCents,
-        quantity: parts.moved.quantity,
-        priceCents: parts.moved.priceCents,
-        discountCents: parts.moved.discountCents,
-        categoryId: line.categoryId,
-        proposedCategory: line.proposedCategory,
-        readingFlag: line.readingFlag,
-        splitFromItemId: line.splitFromItemId ?? line.id,
-        updatedBy: userId,
-      })
-      .returning({ id: items.id });
-    return { itemId: created.id, kept: parts.kept, moved: parts.moved };
-  });
+/** A database transaction, as the services pass it around. */
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Does the split itself inside a transaction the caller holds (SPEC.md rule 8c): moves `count`
+ * units of the line to a new line just below it and gives both their part of the price and
+ * discount (splitLine). Shared by splitItem (the helper taps Split) and OndeVai matching (rule 31),
+ * which splits a line when only some of its units are for a request. The caller has already checked
+ * who may do it and that the line can be split. Returns the new line's id and both parts.
+ */
+export async function insertSplit(tx: Tx, line: typeof items.$inferSelect, count: number, userId: string) {
+  const parts = splitLine(line, count);
+  // Make room just below the line, so the new part sits next to it on the screen.
+  await tx
+    .update(items)
+    .set({ position: sql`${items.position} + 1` })
+    .where(and(eq(items.receiptId, line.receiptId), sql`${items.position} > ${line.position}`));
+  await tx
+    .update(items)
+    .set({ quantity: parts.kept.quantity, priceCents: parts.kept.priceCents, discountCents: parts.kept.discountCents, updatedBy: userId, updatedAt: new Date() })
+    .where(eq(items.id, line.id));
+  const [created] = await tx
+    .insert(items)
+    .values({
+      receiptId: line.receiptId,
+      position: line.position + 1,
+      name: line.name,
+      brand: line.brand,
+      unit: line.unit,
+      unitPriceCents: line.unitPriceCents,
+      quantity: parts.moved.quantity,
+      priceCents: parts.moved.priceCents,
+      discountCents: parts.moved.discountCents,
+      categoryId: line.categoryId,
+      proposedCategory: line.proposedCategory,
+      readingFlag: line.readingFlag,
+      splitFromItemId: line.splitFromItemId ?? line.id,
+      updatedBy: userId,
+    })
+    .returning({ id: items.id });
+  return { itemId: created.id, kept: parts.kept, moved: parts.moved };
 }
 
 /**

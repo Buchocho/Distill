@@ -12,8 +12,8 @@
  *
  * Business rules: SPEC.md rules 6 (what is read; an item's discount is attached to it and its
  * price is what was paid; tax lines are items only when tax is added on top, rule 6a), 6c (quantity,
- * unit, unit price and brand per line), 6d (purchase time), the store's own branch name for the
- * OndeVai store check (rule 33, contract 3.2), 8a (never make up a number: unsure values are
+ * unit, unit price and brand per line), 6d (purchase time), the store's own branch name, sent to
+ * OndeVai as printed for the requester to check (rule 32a, contract 3.2), 8a (never make up a number: unsure values are
  * flagged and unreadable prices left empty, added 10 Nov 2026) and 7 (category at product type level, from the
  * group's list or a proposed new one).
  */
@@ -165,31 +165,40 @@ export async function readReceiptPhotos(
   categoryNames: readonly string[],
   today: string,
 ): Promise<unknown> {
+  return generateJson(
+    [
+      { text: instructions(categoryNames, today) },
+      ...photos.map((p) => ({ inline_data: { mime_type: p.mimeType, data: p.bytes.toString("base64") } })),
+    ],
+    RESPONSE_SCHEMA,
+    50_000,
+  );
+}
+
+/**
+ * Sends one request to Gemini and returns its JSON answer, unchecked. Shared by the reading and
+ * the OndeVai matching (src/server/integrations/geminiMatch.ts), so both use the same model setting,
+ * key, timeout handling and "busy" signal. Throws GeminiBusyError on a quota refusal (rule 10a),
+ * and an ordinary error for anything else, including no answer within timeoutMs.
+ */
+export async function generateJson(parts: readonly object[], schema: object, timeoutMs: number): Promise<unknown> {
   const model = process.env.GEMINI_MODEL;
   const key = process.env.GEMINI_API_KEY;
   if (!model || !key) throw new Error("GEMINI_MODEL or GEMINI_API_KEY is not set");
 
   // Sends the request. If the model refuses the answer format (a 400), try once more without it:
-  // parseReading checks the answer anyway, so the format is a help, not the safety check.
+  // the domain checks the answer anyway, so the format is a help, not the safety check.
   const send = (withSchema: boolean) =>
     fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": key },
-      signal: AbortSignal.timeout(50_000),
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [
-              { text: instructions(categoryNames, today) },
-              ...photos.map((p) => ({ inline_data: { mime_type: p.mimeType, data: p.bytes.toString("base64") } })),
-            ],
-          },
-        ],
+        contents: [{ role: "user", parts }],
         generationConfig: {
           temperature: 0,
           responseMimeType: "application/json",
-          ...(withSchema ? { responseSchema: RESPONSE_SCHEMA } : {}),
+          ...(withSchema ? { responseSchema: schema } : {}),
         },
       }),
     });

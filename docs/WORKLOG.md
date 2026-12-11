@@ -519,3 +519,48 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
 - Changed: `plainQuantity` in `src/domain/lines.ts` drops trailing zeros and is used by `canSplit`, `splitLine` and `quantityLabel`; `parseReading` drops a single capital letter in brackets at the start of a name; the reading instructions say to leave the tax band out. Tests use quantities as the database returns them.
 - Verified: type check and lint clean; unit tests 160 passed.
 - To check by hand: rescan the Gaia receipt; single items show no quantity, the banana shows "1,195 kg × 1,19 €", names have no "(C)".
+
+## 2026-12-10: Assignment 3, step A3-4 checked; step A3-5: the OndeVai matcher
+
+- Step A3-4 checked by hand on the live app by Maduabuchi ("It all works"), after the quantity display fix.
+- Store check (raised with Simeon 10 Dec): receipts print the branch in different places and spellings ("CONTINENTE V NV GAIA" in the card slip at Gaia; "CBD Campo 24 Agosto" at the top at Campo 24 de Agosto, with no card slip). Simeon proposed store ids; Maduabuchi proposed dropping the store check, since a self chosen store id proves nothing and a misread name would block an honest helper. Distill would send the store name as printed, for the requester to see. Waiting for Simeon's draft 0.5; SPEC rule 34 is updated once he agrees.
+- Goal of step A3-5: decide which receipt lines belong to which chosen OndeVai request (SPEC.md rule 31).
+- Prompt: "Message sent, what next?" after the choices proposed earlier: a separate text only call to the model, not counted in the 20 readings a day.
+- Changed:
+  - New `src/domain/matching.ts`: `parsePairings` (only real lines and list items; a line on two items is kept on the first, unsure), `planMatch` (counting per list item, splitting a line only partly for a request, brand rule, outcomes bought, alternative, skipped), `brandKey`. New `tests/unit/matching.test.ts`, 12 tests on OndeVai's real demo lists (Joana's coffee, sugar and cheese; Rui's detergent, nappies and two packs of yoghurt).
+  - `src/server/integrations/gemini.ts`: the call to Gemini is now `generateJson`, shared by the reading and the matching. New `geminiMatch.ts`: `pairLinesWithLists` sends lines and lists as text and asks only for pairings, never for counts.
+  - `src/server/services/receipts.ts`: the split itself is `insertSplit`, shared with matching.
+  - New `src/server/services/matching.ts`: `matchReceipt` writes the plan onto the lines (request and list item, no category, unsure marked) and splits lines only partly for a request. New route `POST /api/v1/receipts/{id}/match`.
+  - SPEC (A3-4 done, A3-5 built), BUSINESS_RULES (rule 31 partly built), CODE_MAP, API.md.
+- Verified: type check and lint clean; unit tests 172 passed (160 before).
+- Not checked yet: the model's pairings on real receipts and lists. That needs the requests chosen on a receipt, which step A3-8 adds.
+- Left for step A3-8, before any receipt with OndeVai lines is saved: saving must keep each line's request and list item (it rewrites the lines today), Save must stay closed while a line is unsure, and lines for a request must be left out of the unsorted count, the balance and the Agree check (rule 32), or they would block agreeing the period.
+
+## 2026-12-10: contract 0.5, store check removed
+
+- Goal: record OndeVai's agreement to drop the store check and bring every document in line with it.
+- Prompts: "Simeon has agreed, update all the documentation." Simeon's words: "Good for me! You can change the contract and then just send the last version to me".
+- Changed:
+  - `docs/API_CONTRACT.md` replaced by draft 0.5, written from Simeon's 0.4: `storeName` becomes `storeNameAsPrinted` (information only, shown to the requester); `store_unknown`, `store_not_allowed` and the name matching rule removed; sections 5 to 8 updated; Distill's callback path `/connect/ondevai/callback` and the Vercel variable names `ONDEVAI_PARTNER_KEY` and `DISTILL_INBOUND_KEY` confirmed. `allowedStores` stays in OndeVai's request data for information.
+  - SPEC.md: new rule 32a; rules 34 and 43 no longer mention a wrong store; the contract reference points to `docs/API_CONTRACT.md` instead of the Google Doc; A3-3 note updated.
+  - `docs/features/ondevai-integration.md`: new O-store note; refusal examples updated; contract source updated.
+  - `src/server/integrations/gemini.ts` header (comment only), BUSINESS_RULES (rule 32a), CODE_MAP.
+- Verified: type check, lint and unit tests run after the change (no code behaviour changed).
+- Open: Simeon updates his endpoint and example files (`error-store_unknown.json` and `error-store_not_allowed.json` removed, `storeNameAsPrinted` in the three receipt-match examples) before step A3-6 copies them; Render variable names; the contract's final approval date.
+
+## 2026-12-11: Assignment 3, step A3-7: Connect OndeVai
+
+- Goal: a user connects their Distill account to their OndeVai account from the Group screen, and can disconnect (SPEC.md rules 27 to 29, contract section 2).
+- Prompts: "It is saved, so go with A3-7" (the partner key added in Vercel as `ONDEVAI_PARTNER_KEY`, Production and Preview, by Maduabuchi; it is not in the code or this repository).
+- Changed:
+  - New `src/domain/ondevai.ts` (connect page address, reading OndeVai's redirect back with the state check, checking the exchange answer, notices) and `tests/unit/ondevai.test.ts` (12 tests).
+  - New `src/server/integrations/ondevai.ts`: `callOndevai`, the one function for every OndeVai call (partner key, acting user, 30 seconds, errors).
+  - New `src/server/services/ondevai.ts`: `getConnection`, `connectOndevai`, `disconnectOndevai`. `ServiceError` gets `unavailable` (503).
+  - New routes `/connect/ondevai/start` and `/connect/ondevai/callback` with a 10-minute server-only cookie holding the state and the group; new `GET, POST, DELETE /api/v1/me/ondevai`.
+  - Group screen: new ONDEVAI section (`invite/OndevaiSection.tsx`) between members and settings, for current members.
+  - `.env.example`: `ONDEVAI_PARTNER_KEY` (empty). New `tests/e2e/ondevai.spec.ts`.
+  - SPEC (A3-7 built), BUSINESS_RULES (27 and 28 built, 29 partly), CODE_MAP (also lists the unit test files for lines and matching, missed in earlier steps), API.md.
+- Verified: type check and lint clean; unit tests 184 passed (172 before). End to end: the API test passed; the two browser tests could not run here (Playwright's browser download is blocked in this workspace), so the same redirects were checked with curl against the dev server: Connect and the callback send a signed out visitor to sign in, and Connect with a bad group id goes to Your groups.
+- Not checked: the Group screen section was not looked at in a browser, and nothing has called OndeVai yet. Connecting works only from the live address, because OndeVai accepts only `https://distill-ma7f.vercel.app/` as the way back.
+- Open: reacting to `403 not_connected` (rule 29, "Reconnect OndeVai") comes in step A3-8 with the first calls that can get it.
+

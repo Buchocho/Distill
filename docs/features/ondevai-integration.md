@@ -2,7 +2,7 @@
 
 Author: Maduabuchi Ogugua Dibiaezue
 Status: approved by Maduabuchi 10 Dec 2026 and applied to SPEC.md as rules 6c, 6d, 8c and 27 to 45 (section 9). The open questions in section 10 were approved with the proposed answers. DATA_MODEL.md gets the exact tables in build step A3-2.
-Sources: the handover notes of 9 Dec 2026 (Claude Docs) and the living API contract (Google Doc "OndeVai x Distill: API Contract"). The contract decides every field, endpoint and error code; this spec decides what Distill does and shows.
+Sources: the handover notes of 9 Dec 2026 (Claude Docs) and the API contract (`docs/API_CONTRACT.md`, draft 0.5; Simeon's markdown file is the one both sides work from, the Google Doc is no longer used). The contract decides every field, endpoint and error code; this spec decides what Distill does and shows.
 
 ## 1. Problem
 
@@ -64,7 +64,7 @@ Distill assumes every line on a receipt belongs to the group, and stores "3 x 1,
 - A retry is the same send (same send id), so OndeVai never records it twice.
 
 **O5. When OndeVai refuses.**
-- Checks failed (wrong store, bought before the request was accepted, and similar): "Not accepted by OndeVai" with OndeVai's reason. The receipt is saved, so it cannot be corrected.
+- Checks failed (bought before the request was accepted, date or time missing, and similar): "Not accepted by OndeVai" with OndeVai's reason. The receipt is saved, so it cannot be corrected.
 - Request cancelled or expired: "Joana's request was cancelled on OndeVai. These lines weren't sent."
 - Request already delivered: "Send to OndeVai before marking it delivered."
 - In all three cases the member can tap "Move to household" (O6).
@@ -91,7 +91,9 @@ Distill assumes every line on a receipt belongs to the group, and stores "3 x 1,
 
 **G5. What the guest sees.** One screen in four states: scan (Take photo, timer, the requests covered); review (read lines with matches to confirm, store, date and time editable; no categories); sent ("Sent, returning to OndeVai"); time's up ("Go back to OndeVai and tap Upload again"). The review state reuses the review form in a guest mode.
 
-**G6. Sending and refusals.** Send uses the same call as O4. If OndeVai refuses with failed checks, the guest sees OndeVai's reason and can correct a misread store, date or time and send again, within the 10 minutes. Then Distill redirects back to OndeVai with the session id and the result (sent, expired, cancelled, not accepted).
+**G6. Sending and refusals.** Send uses the same call as O4. If OndeVai refuses with failed checks, the guest sees OndeVai's reason and can correct a misread date or time and send again, within the 10 minutes. The store is not checked by OndeVai (O-store below). Then Distill redirects back to OndeVai with the session id and the result (sent, expired, cancelled, not accepted).
+
+**O-store. Store name.** Distill sends the store name as printed (`storeNameAsPrinted`), or none. OndeVai shows it to the requester, who checks the store. No app matches it against a list: one Continente receipt prints the branch only on the card slip ("CONTINENTE V NV GAIA"), another prints a short name at the top ("CBD Campo 24 Agosto"). Agreed with Simeon on 10 Dec 2026 (contract 0.5). SPEC.md rule 32a.
 
 **G7. What is kept.** After a successful send the photo is deleted at once. Distill keeps the matched lines, store, date, time, total and send id, so the same receipt cannot complete another request later and OndeVai can look up a request's lines by its code (`GET /requests/{code}/lines`). Lines the guest did not send to a request are not kept. How long the kept data stays is an open question (section 10).
 

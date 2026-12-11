@@ -1,20 +1,22 @@
 # OndeVai x Distill: API Contract (version 1)
 
-Status: draft 0.1 for review by both sides, 9 December 2026. Nothing is built against this until both owners approve it.
+**Status:** draft 0.5 for review by both sides, 11 December 2026 (changes since 0.1 in section 9, since 0.2 in section 10, since 0.3 in section 11, since 0.4 in section 12). Nothing is built against this until both owners approve it.
 
 | | OndeVai | Distill |
 |---|---|---|
 | Owner | Simeon Killemaes | Maduabuchi Ogugua Dibiaezue |
-| Base URL | `https://ondevai.onrender.com/api/v1` (to confirm) | `https://distill-ma7f.vercel.app/api/v1` |
+| Base URL | `https://ondevai.onrender.com/api/v1` | `https://distill-ma7f.vercel.app/api/v1` |
 | Stack | PHP 8.3, Neon Postgres, Render | Next.js, Supabase, Vercel |
 
-Five endpoints: three on OndeVai, two on Distill. Both use cases end with the same call (`PUT receipt-match`).
+Seven endpoints: five on OndeVai, two on Distill. OndeVai also hosts the connect page described under *Connecting accounts* in section 2. Both use cases end with the same call (`PUT receipt-match`).
 
 | Owner | Method and path | Used in |
 |---|---|---|
 | OndeVai | `GET /helpers/me/requests?status=accepted` | Use case 1 |
 | OndeVai | `PUT /requests/{code}/receipt-match` | Use cases 1 and 2 |
 | OndeVai | `GET /requests/{code}` | Use case 1 |
+| OndeVai | `POST /connections/exchange` | Connecting accounts |
+| OndeVai | `DELETE /connections/{connectionId}` | Connecting accounts |
 | Distill | `POST /guest-sessions` | Use case 2 |
 | Distill | `GET /requests/{code}/lines` | Use cases 1 and 2 (recovery) |
 
@@ -28,7 +30,7 @@ Five endpoints: three on OndeVai, two on Distill. Both use cases end with the sa
 
 **Money.** Integer cents, EUR. `178` means 1,78 EUR. No decimals anywhere for money.
 
-**Quantities.** `quantity` on a receipt line is a number that may be a decimal, with a `unit`: `"each"` or `"kg"`. `quantity` on an OndeVai request item is a whole number (1 to 99): the count asked for.
+**Quantities.** `quantity` on a receipt line is a number that may be a decimal, with a unit: `"each"` or `"kg"`. `quantity` on an OndeVai request item is a whole number (1 to 99): the count asked for.
 
 **Dates and times.**
 - Server timestamps (`acceptedAt`, `sentAt`, `expiresAt` and similar): ISO 8601 with offset, for example `2026-12-12T17:05:00+00:00`.
@@ -39,7 +41,7 @@ Five endpoints: three on OndeVai, two on Distill. Both use cases end with the sa
 - `itemId`: OndeVai's `request_items.id`.
 - `receiptReference`: Distill's id for the receipt, for example `rcp_3f2a9c1e5b7d4e8a`.
 - `lineId`: Distill's id for one receipt line or one part of a split line, for example `ln_9c217d4e`.
-- `sendId`: Distill's id for one send. All `PUT receipt-match` calls made from one receipt at one time share it.
+- `sendId`: Distill's id for one send. All `PUT receipt-match` calls made from one receipt at one time share it. A retry of the same send ("Send again", or Distill's automatic retry) reuses the same `sendId`. A resend of the same receipt after a correction in the same guest session (section 6) also reuses it. A new `sendId` is only created for a new send of a different receipt.
 - `sessionId`: Distill's id for one guest session, for example `gs_7d4e5f6a`.
 
 **Errors.** Every error, on both sides, has this shape:
@@ -48,7 +50,13 @@ Five endpoints: three on OndeVai, two on Distill. Both use cases end with the sa
 { "error": { "code": "request_not_accepted", "message": "This request is no longer waiting for a receipt." } }
 ```
 
-`code` is fixed text from the list in section 6. `message` is a sentence that may be shown to a user.
+`code` is fixed text from the lists in sections 1 to 4. `message` is a sentence that may be shown to a user.
+
+**Errors on every endpoint.** Besides the errors listed per endpoint:
+- A required `X-Acting-User` header is missing: 400 `invalid_body`.
+- Unknown path: 404 `not_found`.
+- Known path, wrong method: 405 `method_not_allowed`.
+- Unexpected error on the receiving side: 500 `internal_error`. Safe to retry once, like 503.
 
 | Status | Meaning |
 |---|---|
@@ -56,11 +64,15 @@ Five endpoints: three on OndeVai, two on Distill. Both use cases end with the sa
 | 401 | Missing or wrong partner key |
 | 403 | The acting user may not do this |
 | 404 | Unknown request or resource |
+| 405 | Method not allowed on this path |
 | 409 | Conflict with the current state: wrong status, already used, already matched |
 | 413 | Photo too large |
 | 422 | The data is valid but fails a business check |
 | 429 | A limit was reached |
+| 500 | Unexpected error |
 | 503 | Temporarily unavailable; try again later |
+
+**Examples.** Codes, items, emails and ids in the examples are illustrative. Store ids and names are real (OndeVai's store table). OndeVai's real demo data is listed in `docs/integration-open-items.md`.
 
 **Timeouts and retries.** A caller waits up to 30 seconds for an answer. OndeVai on Render's free plan can take about a minute to wake, so Distill retries for about 90 seconds while the user is on screen. `PUT` is safe to repeat (section 3.2). `GET` is always safe to repeat.
 
@@ -82,15 +94,45 @@ Authorization: Bearer <partner key>
 X-Acting-User: ana@example.com
 ```
 
-`X-Acting-User` is the email of the person the call is made for. The receiving side checks that this person may do the action, for example that they are the accepted helper of the request. In OndeVai, the email matched is the account email or the optional "email used in Distill" field.
+`X-Acting-User` is the email of the person the call is made for. The receiving side checks that this person may do the action, for example that they are the accepted helper of the request. In use case 1 it is the OndeVai email of the connected account (see *Connecting accounts* below). In use case 2 it is the helper's OndeVai email.
 
 **Accepted risk.** Anyone holding a partner key can name any email in `X-Acting-User`. This is accepted between the two servers only, because keys are secret, every call is logged with the key and the acting user, and a call only works on requests where that user is involved. This is stated in the report.
 
 **Handling keys.**
 - Exchanged privately, never in a repository, issue or chat log.
-- Stored as environment variables on Render (`DISTILL_PARTNER_KEY`, `ONDEVAI_INBOUND_KEY`) and Vercel (`ONDEVAI_PARTNER_KEY`, `DISTILL_INBOUND_KEY`). Names to confirm.
+- Stored as environment variables on Render (`DISTILL_PARTNER_KEY`, `ONDEVAI_INBOUND_KEY`) and Vercel (`ONDEVAI_PARTNER_KEY`, `DISTILL_INBOUND_KEY`). Vercel names confirmed by Distill; Render names to confirm.
 - Separate test and production keys.
 - Replacing a key: the receiver accepts the old and new key for a short overlap, the caller switches, then the old key is removed.
+
+### Connecting accounts (use case 1)
+
+A Distill user connects their Distill account to their OndeVai account once, before Distill can fetch their requests or send lines for them. They approve it by signing in to OndeVai, which proves the account is theirs. No email is sent.
+
+**Flow.**
+1. In Distill, the user taps **Connect OndeVai**. Distill creates a random `state` value and opens OndeVai's connect page: `https://ondevai.onrender.com/connect/distill?state=<state>&returnUrl=https://distill-ma7f.vercel.app/connect/ondevai/callback`.
+2. OndeVai asks the user to sign in if needed, then shows "Connect your Distill account?" with **Confirm** and **Cancel**.
+3. On Confirm, OndeVai creates a one-time code, valid once and for 5 minutes, and redirects to `returnUrl` with `?code=<code>&state=<state>`. On Cancel it redirects with `?error=cancelled&state=<state>`.
+4. Distill checks that `state` matches the value it created, then calls `POST /connections/exchange` with the code.
+5. Both sides store the connection. Distill shows "Connected to OndeVai as ana@example.com" with a **Disconnect** button.
+
+**`POST /connections/exchange` (OndeVai).** Body `{"code": "k7Qp2xVb9LmA"}`. Only the partner key is sent; there is no `X-Acting-User`, because the code identifies the user.
+
+Response 201:
+
+```json
+{ "connectionId": "con_4e8a9c21", "ondevaiEmail": "ana@example.com", "firstName": "Ana" }
+```
+
+Errors: 400 `invalid_body` · 401 `invalid_key` · 422 `code_invalid` (unknown, already used or expired).
+
+**`DELETE /connections/{connectionId}` (OndeVai).** Distill calls it when the user taps Disconnect. Only the partner key is sent; no `X-Acting-User`. Response 204, also when the connection is unknown or already removed, so the call is safe to repeat. Errors: 401 `invalid_key`. The user can also disconnect from their OndeVai profile; Distill then gets 403 `not_connected` on its next call and shows "Reconnect OndeVai".
+
+**Rules.**
+- `returnUrl` must start with Distill's origin (`https://distill-ma7f.vercel.app/`). Any other address is refused.
+- One OndeVai account connects to one Distill account. Connecting again replaces the old connection.
+- In use case 1, `X-Acting-User` is the `ondevaiEmail` from the connection. OndeVai answers 403 `not_connected` to 3.1, to 3.2 with `source` `distill_member`, and to 3.3 when that email has no connection.
+- Use case 2 needs no connection, because the guest has no Distill account. `X-Acting-User` is the helper's OndeVai email.
+- In Distill, "Is this receipt for OndeVai?" is asked while a receipt is read, only when the account is connected and 3.1 returns at least one accepted request. If the answer is yes and there are several requests, the user picks which ones.
 
 ---
 
@@ -120,12 +162,12 @@ X-Acting-User: ana@example.com
       "acceptedAt": "2026-12-12T17:05:00+00:00",
       "deadline": "2026-12-12T20:00:00+00:00",
       "allowedStores": [
-        { "id": 3, "name": "Continente Bom Dia Foz" }
+        { "id": 7, "name": "Continente Bom Dia Foz" }
       ],
       "items": [
         { "itemId": 101, "position": 1, "product": "Leite meio-gordo", "brand": null, "rule": "other_brand_ok", "quantity": 2 },
         { "itemId": 102, "position": 2, "product": "Café", "brand": "Delta", "rule": "only_this_brand", "quantity": 1 },
-        { "itemId": 103, "position": 3, "product": "Ovos", "brand": null, "rule": "other_brand_ok", "quantity": 1 }
+        { "itemId": 103, "position": 3, "product": "Ovos", "brand": "Continente", "rule": "other_brand_ok", "quantity": 1 }
       ]
     }
   ]
@@ -134,13 +176,14 @@ X-Acting-User: ana@example.com
 
 - `rule` is `other_brand_ok` or `only_this_brand`, as in OndeVai's `request_items.rule`.
 - An empty list is `{ "requests": [] }`, not an error.
-- A user with no OndeVai account behind the email gets `{ "requests": [] }` as well, so Distill can show "No OndeVai requests" without a special case.
+- `status=accepted` is the only value; a missing or other value gives 400 `invalid_body`.
+- A Distill user who has not connected an OndeVai account gets 403 `not_connected`.
 
-**Errors:** 401 `invalid_key` · 503 `unavailable`.
+Errors: 400 `invalid_body` · 401 `invalid_key` · 403 `not_connected` · 503 `unavailable`.
 
 ### 3.2 `PUT /requests/{code}/receipt-match`
 
-Use cases 1 and 2. Distill sends the receipt lines matched to one request. A receipt that covers several requests is sent as one `PUT` per request, all with the same `receiptReference` and `sendId`.
+Use cases 1 and 2. Distill sends the receipt lines matched to one request. A receipt that covers several requests is sent as one PUT per request, all with the same `receiptReference` and `sendId`.
 
 **Request**
 
@@ -156,7 +199,7 @@ Content-Type: application/json
   "receiptReference": "rcp_3f2a9c1e5b7d4e8a",
   "sendId": "snd_5b7d4e8a",
   "source": "distill_member",
-  "storeName": "CONTINENTE BOM DIA FOZ",
+  "storeNameAsPrinted": "CONTINENTE BOM DIA FOZ",
   "purchaseDate": "2026-12-12",
   "purchaseTime": "18:42",
   "receiptTotalCents": 4732,
@@ -187,10 +230,13 @@ Content-Type: application/json
 
 **Fields**
 - `source`: `distill_member` (use case 1) or `distill_guest` (use case 2).
-- `storeName`, `purchaseDate`, `purchaseTime`: as read from the receipt, after the helper's corrections. Any of them may be `null` if unreadable; OndeVai then answers 422.
+- `storeNameAsPrinted`: the store or branch name as printed on the receipt, after the helper's corrections, or `null` if the receipt shows none. For information only: OndeVai shows it to the requester, who checks it. OndeVai does not compare it with its store table and never refuses a send because of it. Receipts print branch names in different places and forms (one Continente receipt prints the branch only on the card slip, another prints a short name at the top), so no automatic match is reliable.
+- `purchaseDate`, `purchaseTime`: as read from the receipt, after the helper's corrections. Either may be `null` if unreadable; OndeVai then answers 422 `purchase_time_missing`.
+- The purchase counts as after acceptance when its minute (Europe/Lisbon) is the same as or later than the minute of `acceptedAt`. A receipt has no seconds, so a purchase in the minute of acceptance is accepted.
 - `receiptTotalCents`: the whole receipt's total, for information. Not compared with `totalCents`.
 - `items`: every item of the request exactly once.
-- `outcome`: `bought`, `alternative` or `skipped`. `bought` and `alternative` need at least one line; `skipped` has none.
+- `outcome`: `bought`, `alternative` or `skipped`. `bought` and `alternative` need at least one line; `skipped` has none. `alternative` is only allowed on an `other_brand_ok` item that names a brand, when a different brand was taken. An item without a brand is always `bought` when a line covers it. Distill decides the outcome; OndeVai only checks that it fits the item.
+- At least one item must be `bought` or `alternative`, and `totalCents` must be more than 0. A receipt where everything is skipped is not sent: the helper closes the request in OndeVai as "nothing available".
 - `lines`: the receipt lines that cover the item. Several lines are allowed (two separate milk lines). A line that was split shows only the part assigned to this request.
 - `totalCents`: the sum of every `priceCents` in the body. This becomes the amount the requester repays.
 
@@ -206,26 +252,28 @@ Content-Type: application/json
 }
 ```
 
-**Repeating the call.** A `PUT` with the same `code` and the same `receiptReference` while the request is `bought` replaces the earlier match and returns 200. This makes a retry after a timeout safe.
+**Repeating the call.** A PUT with the same `code`, the same `receiptReference` and the same `sendId` is a retry: while the request is `accepted` it is handled as the first send, and while the request is `bought` it replaces the earlier match. Both return 200. This is also how a corrected resend of a receipt that covers several requests works: requests already accepted from the first send are replaced with the corrected data. A PUT with the same `receiptReference` but a different `sendId` is refused with 409 `receipt_already_used`.
 
 **Errors**
 
-| Status | `code` | When |
+OndeVai makes the checks in the order of this table and answers with the first one that fails. A send that fails changes nothing.
+
+| Status | code | When |
 |---|---|---|
-| 400 | `invalid_body` | Missing field, wrong type, unknown outcome, `totalCents` not the sum of the lines |
-| 400 | `items_incomplete` | An item of the request is missing or appears twice |
 | 401 | `invalid_key` | Missing or wrong partner key |
-| 403 | `not_the_helper` | The acting user is not the accepted helper of this request |
+| 400 | `invalid_body` | Missing field, wrong type, unknown outcome, `totalCents` not the sum of the lines |
+| 403 | `not_connected` | Use case 1 (`source` `distill_member`): the acting user's email has no connection |
 | 404 | `request_not_found` | Unknown code |
+| 403 | `not_the_helper` | The acting user is not the accepted helper of this request |
 | 409 | `request_not_accepted` | Request is open, delivered, closed, expired or cancelled |
-| 409 | `already_matched` | Request is `bought` with a different `receiptReference` |
+| 409 | `already_matched` | Request is bought with a different `receiptReference`, or without a receipt (payment reported in OndeVai) |
 | 409 | `receipt_already_used` | This `receiptReference` was used before with a different `sendId` |
+| 400 | `items_incomplete` | An item of the request is missing or appears twice |
+| 422 | `nothing_bought` | Every item is skipped, or `totalCents` is 0 |
+| 422 | `brand_rule_broken` | `alternative` on an `only_this_brand` item, or on an item without a brand |
 | 409 | `line_already_used` | A `lineId` is already assigned to another request |
-| 422 | `store_unknown` | `storeName` matches no OndeVai store |
-| 422 | `store_not_allowed` | The store is not one of the request's allowed stores |
+| 422 | `purchase_time_missing` | `purchaseDate` or `purchaseTime` is null |
 | 422 | `purchased_before_acceptance` | Purchase date and time are before `acceptedAt` |
-| 422 | `purchase_time_missing` | `purchaseDate` or `purchaseTime` is `null` |
-| 422 | `brand_rule_broken` | `alternative` on an `only_this_brand` item |
 | 503 | `unavailable` | OndeVai cannot take the call now |
 
 ### 3.3 `GET /requests/{code}`
@@ -246,9 +294,10 @@ Use case 1. Distill shows the request's status next to the lines it marked for t
 ```
 
 - `status`: `open`, `accepted`, `bought`, `delivered`, `closed`, `expired` or `cancelled`, as in OndeVai's `requests.status`.
-- `repaid`: true once the requester has confirmed payment.
+- `amountCents`: `null` until the request is bought.
+- `repaid`: `true` once the requester has confirmed payment.
 
-**Errors:** 401 `invalid_key` · 403 `not_the_helper` · 404 `request_not_found` · 503 `unavailable`.
+Errors: 401 `invalid_key` · 403 `not_connected` · 403 `not_the_helper` · 404 `request_not_found` · 503 `unavailable`.
 
 ---
 
@@ -269,13 +318,13 @@ Content-Type: application/json
 
 ```json
 {
-  "returnUrl": "https://ondevai.onrender.com/helper/requests/FRN8D3LV",
+  "returnUrl": "https://ondevai.onrender.com/deliveries/8",
   "requests": [
     {
       "code": "FRN8D3LV",
       "requesterFirstName": "Fernanda",
       "acceptedAt": "2026-12-12T16:40:00+00:00",
-      "allowedStores": [ { "id": 7, "name": "Continente Matosinhos" } ],
+      "allowedStores": [ { "id": 1, "name": "Continente Matosinhos" } ],
       "items": [
         { "itemId": 210, "position": 1, "product": "Arroz agulha", "brand": null, "rule": "other_brand_ok", "quantity": 2 }
       ]
@@ -286,6 +335,8 @@ Content-Type: application/json
 
 - `requests` uses the same shape as section 3.1. One session can cover several requests.
 - `returnUrl` must start with OndeVai's agreed origin (`https://ondevai.onrender.com/`). Any other address is refused, so the link cannot send people to another site.
+- OndeVai's `returnUrl` is the helper's task page, `/deliveries/{id}` with OndeVai's numeric request id. It has no query string of its own.
+- OndeVai puts every request the helper has accepted in `requests`, so one receipt can cover several.
 
 **Response 201**
 
@@ -304,17 +355,12 @@ Content-Type: application/json
 - If time runs out, everything is deleted: photo, reading and corrections. The helper can start again from OndeVai; a new session uses a new reading.
 - One session per helper: creating a new session for the same `X-Acting-User` closes the old one.
 - The guest sees read, match, confirm and send. No categories and no Distill group.
-- After Send, Distill calls `PUT receipt-match` (section 3.2) with `source: "distill_guest"`, deletes the photo, and redirects to `returnUrl` with these query parameters:
-
-```
-?sessionId=gs_7d4e5f6a&result=sent
-```
-
-`result` is `sent`, `expired`, `cancelled` (the helper left with the back button) or `not_accepted` (OndeVai refused the send and the helper did not correct it).
+- After Send, Distill calls `PUT receipt-match` (section 3.2) with `source: "distill_guest"`, deletes the photo, and redirects to `returnUrl` with these query parameters: `?sessionId=gs_7d4e5f6a&result=sent`
+- `result` is `sent`, `expired`, `cancelled` (the helper left with the back button) or `not_accepted` (OndeVai refused the send and the helper did not correct it).
 
 **Errors**
 
-| Status | `code` | When |
+| Status | code | When |
 |---|---|---|
 | 400 | `invalid_body` | Missing field, no requests, invalid `returnUrl` |
 | 401 | `invalid_key` | Missing or wrong partner key |
@@ -342,9 +388,11 @@ Use cases 1 and 2. OndeVai looks up a request by its code and gets the lines Dis
 
 - `status`: `none` (Distill has nothing for this code), `in_progress` (a guest session is open), `expired` (the last session ran out), or `sent`.
 - `match` is present only when `status` is `sent`.
-- `sessionId` is `null` in use case 1.
+- `sessionId` is `null` in use case 1 and when `status` is `none`.
+- `sentAt` is `null` unless `status` is `sent`.
+- The acting user is always the request's accepted helper. When the requester or anyone else opens the request page in OndeVai, OndeVai still sends the helper's email in `X-Acting-User`, because the lines belong to the helper's send. OndeVai only calls this endpoint for requests that have an accepted helper. OndeVai checks that the person viewing is the request's requester or helper before calling.
 
-**Errors:** 401 `invalid_key` · 403 `not_the_helper` (the acting user is not the helper the lines were sent for) · 503 `unavailable`.
+Errors: 401 `invalid_key` · 403 `not_the_helper` (the acting user is not the helper the lines were sent for) · 503 `unavailable`.
 
 ---
 
@@ -356,11 +404,12 @@ Use cases 1 and 2. OndeVai looks up a request by its code and gets the lines Dis
 | Each receipt line, or part of a split line, goes to at most one request | Distill before sending; OndeVai with `line_already_used` |
 | A receipt sent once cannot be sent again later for another request | OndeVai with `receipt_already_used` |
 | Every item of the request appears exactly once, with a valid outcome | Distill before sending; OndeVai with `items_incomplete` |
-| A different brand on an `only_this_brand` item is never sent as `alternative` | Distill (the line goes to the helper and the item is `skipped`); OndeVai with `brand_rule_broken` |
+| A different brand on an `only_this_brand` item is never sent as alternative. An item without a brand is never sent as alternative. | Distill (the line goes to the helper and the item is skipped); OndeVai with `brand_rule_broken` |
 | No line is sent as "flagged"; Send stays blocked until every flag is resolved | Distill |
-| Store is known and allowed; purchase came after acceptance | OndeVai (Distill only reports what it read) |
-| A send is accepted only while the request is `accepted`, or `bought` with the same receipt | OndeVai |
-| A successful send moves the request to `bought` | OndeVai |
+| Purchase came after acceptance | OndeVai (Distill only reports what it read) |
+| The store is one the requester accepts | The requester, from `storeNameAsPrinted` shown in OndeVai. No automatic check. |
+| A send is accepted only while the request is accepted, or bought with the same receipt | OndeVai |
+| A successful send moves the request to bought | OndeVai |
 | Points: 100 only after a passed receipt check, at least 10 EUR, within the weekly and per pair caps | OndeVai, unchanged |
 | 20 readings a day per helper; a daily total per partner key | Distill |
 | Photos from guests are deleted after Send or expiry; matched lines, store, date, time and total are kept | Distill |
@@ -374,8 +423,9 @@ Use cases 1 and 2. OndeVai looks up a request by its code and gets the lines Dis
 |---|---|---|
 | OndeVai asleep or slow | "OndeVai is waking up, sending…" for about 90 seconds | Wait |
 | Still no answer (use case 1) | "Waiting to send to OndeVai" on the saved receipt; retried when Ana opens it | Tap Send again |
-| 422 in a guest session | OndeVai's message | Correct store, date or time and send again within the 10 minutes |
+| 422 in a guest session | OndeVai's message | Correct the date or time and send again within the 10 minutes |
 | 422 in use case 1 | "Not accepted by OndeVai" with the reason | Tap "Move to household"; no correction after saving |
+| 422 `nothing_bought` | "Nothing for this request on the receipt. Close it in OndeVai as nothing available." | Guest: session ends. Use case 1: "Move to household" |
 | 404 or 409, request cancelled or expired | "Joana's request was cancelled on OndeVai. These lines weren't sent." | Use case 1: "Move to household". Guest: session ends |
 | 409, request already delivered | "Send to OndeVai before marking it delivered." | Use case 1: "Move to household" |
 
@@ -387,6 +437,7 @@ Both sides test against the same example files, kept in `docs/contract-examples/
 
 | File | Shows |
 |---|---|
+| `connection-exchange-response.json` | Response 201 of `POST /connections/exchange` |
 | `accepted-requests.json` | Response of 3.1 with two requests |
 | `receipt-match-member.json` | Body of 3.2, use case 1, with bought, alternative and skipped |
 | `receipt-match-guest.json` | Body of 3.2, use case 2 |
@@ -398,16 +449,72 @@ Both sides test against the same example files, kept in `docs/contract-examples/
 | `guest-session-response.json` | Response 201 of 4.1 |
 | `request-lines-sent.json` | Response of 4.2 with `status: "sent"` |
 | `request-lines-none.json` | Response of 4.2 with `status: "none"` |
-| `error-*.json` | One file per error code in sections 3 and 4 |
+| `error-*.json` | One file per error code in sections 1 to 4 |
 
 ---
 
 ## 8. Open items before approval
 
-- [ ] OndeVai base URL and the exact path behind `returnUrl` (Simeon)
+- [x] OndeVai base URL and the exact path behind `returnUrl` (Simeon): see sections 1 and 4.1
 - [ ] Test partner keys exchanged (both)
-- [ ] The store names in OndeVai's store table, to compare with what Distill reads (Simeon)
+- [x] The store names in OndeVai's store table (Simeon): `docs/integration-open-items.md`. No longer used for matching (section 12).
 - [ ] Daily total per partner key for `POST /guest-sessions` (both)
-- [ ] Environment variable names (both)
+- [ ] Environment variable names (both): Vercel names confirmed; Render names to confirm
 - [ ] Demo accounts with the same emails in both apps (both)
+- [x] Paths of OndeVai's connect page and Distill's callback page (both): OndeVai's is `/connect/distill`; Distill's is `/connect/ondevai/callback`
 - [ ] Date to approve this contract (both)
+
+---
+
+## 9. Changes since draft 0.1
+
+Proposed by OndeVai on 10 December 2026; to be approved by Distill.
+
+1. **Errors on every endpoint** (section 1): missing `X-Acting-User` → 400 `invalid_body`; new codes 404 `not_found`, 405 `method_not_allowed`, 500 `internal_error`; statuses 405 and 500 added to the table.
+2. **Examples** (section 1): codes, items and emails are illustrative; store ids are now OndeVai's real ones (Foz is 7, Matosinhos is 1). The `returnUrl` in 4.1 is now a real OndeVai page.
+3. **Base URL and connect page** confirmed: `https://ondevai.onrender.com/api/v1`, `/connect/distill`.
+4. **`DELETE /connections/{connectionId}`**: no `X-Acting-User`; always 204, also for an unknown or removed connection; only error 401.
+5. **3.1**: a missing or other `status` value → 400 `invalid_body`.
+6. **3.2**:
+   - New 422 `nothing_bought`: every item skipped or `totalCents` 0. Such a receipt is not sent; the helper closes the request in OndeVai as "nothing available".
+   - `alternative` is allowed on every `other_brand_ok` item, also without a brand (as in the example).
+   - Store name matching rule: ignore capitals, accents, extra spaces and any part in brackets.
+   - A purchase in the same minute as acceptance counts as after acceptance.
+   - `already_matched` also covers a request bought without a receipt (payment reported in OndeVai).
+   - The errors table is in the order OndeVai checks; the first failing check answers.
+   - A corrected resend in a guest session reuses the same `sendId` (section 1, `sendId`), so requests already accepted from that receipt are replaced, not refused.
+7. **3.3**: `amountCents` is `null` until the request is bought.
+8. **4.1**: OndeVai's `returnUrl` is `/deliveries/{id}`; `requests` holds every request the helper has accepted.
+9. **4.2**: `sessionId` is `null` for `none`; `sentAt` is `null` unless `sent`.
+10. **Section 6**: what Distill shows for `nothing_bought`.
+
+---
+
+## 10. Changes since draft 0.2
+
+Proposed by OndeVai on 10 December 2026; to be approved by Distill.
+
+1. **Section 7**: new example file `connection-exchange-response.json`, the 201 response of `POST /connections/exchange` from section 2 (unchanged), so both sides can test the exchange against a file too.
+
+---
+
+## 11. Changes since draft 0.3
+
+Proposed by Distill and agreed by OndeVai on 10 December 2026.
+
+1. **3.2**: `alternative` only on an `other_brand_ok` item that names a brand; an item without a brand is always `bought`. Distill decides the outcome; OndeVai only checks that it fits the item. This replaces the part of change 6 in section 9 that allowed `alternative` without a brand. `brand_rule_broken` also covers `alternative` on an item without a brand. Example item 103 (3.1) now has a brand.
+2. **`error-brand_rule_broken.json`**: new message that fits both cases: "This item cannot be sent as an alternative: either the requester wants only this brand, or the list names no brand."
+
+---
+
+## 12. Changes since draft 0.4
+
+Proposed by Distill and agreed by OndeVai on 10 December 2026.
+
+1. **3.2, store check removed.** `storeName` is replaced by `storeNameAsPrinted`: the name as printed on the receipt, or `null`. It is for information only. OndeVai shows it to the requester, who checks the store. OndeVai does not match it against its store table. The store name matching rule (ignore capitals, accents, spaces and brackets) from change 6 in section 9 is removed.
+2. **3.2 errors.** `store_unknown` and `store_not_allowed` are removed. A missing store name is no longer an error. The order of the remaining checks is unchanged.
+3. **Section 5.** "Store is known and allowed" is no longer checked by either server; the requester checks it from the printed name.
+4. **Section 6.** In a guest session, a 422 can now only be corrected by changing the date or time.
+5. **Section 7.** `error-store_unknown.json` and `error-store_not_allowed.json` are removed from `docs/contract-examples/`. The three `receipt-match-*.json` examples use `storeNameAsPrinted` instead of `storeName`.
+6. **`allowedStores`** stays in 3.1 and 4.1 unchanged. Distill may show it to the helper as a reminder, but does not check it.
+7. **Confirmed by Distill:** the callback path `/connect/ondevai/callback` (section 2) and the Vercel variable names `ONDEVAI_PARTNER_KEY` and `DISTILL_INBOUND_KEY`.
