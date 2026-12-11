@@ -23,3 +23,21 @@ test("OndeVai's callback does nothing for a signed out visitor", async ({ page }
   await page.goto("/connect/ondevai/callback?code=abc&state=xyz");
   await expect(page).toHaveURL(/\/login\?next=%2Fgroups/);
 });
+
+// Use case 1 (SPEC.md rules 30 to 36): every OndeVai receipt endpoint refuses callers who are not signed in.
+test("the OndeVai receipt API refuses callers who are not signed in", async ({ request }) => {
+  const R = "00000000-0000-0000-0000-000000000002";
+  const calls: [string, "GET" | "PUT" | "PATCH" | "POST"][] = [
+    [`/api/v1/groups/${GROUP}/ondevai-requests`, "GET"],
+    [`/api/v1/receipts/${R}/ondevai-requests`, "PUT"],
+    [`/api/v1/items/${R}/ondevai`, "PATCH"],
+    [`/api/v1/receipts/${R}/match`, "POST"],
+    [`/api/v1/receipts/${R}/ondevai`, "GET"],
+    [`/api/v1/receipts/${R}/ondevai/send`, "POST"],
+    [`/api/v1/receipts/${R}/ondevai/JNA2P7EF/move`, "POST"],
+  ];
+  for (const [path, method] of calls) {
+    const res = await request.fetch(path, { method, data: method === "GET" ? undefined : {}, maxRedirects: 0 });
+    expect(res.status(), `${method} ${path}`).toBe(401);
+  }
+});

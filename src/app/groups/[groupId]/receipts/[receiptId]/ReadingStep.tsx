@@ -12,7 +12,12 @@
  * The reading state shows the Distill-by-Atheria branded mark with the animated orange
  * bar, matching the page loading screen. The failure state keeps its action buttons.
  *
- * SPEC.md rules 9b, 10, 10a. Section 5 (branding).
+ * While the photo is read, the member is asked "Is this receipt for OndeVai?" when they are
+ * connected and have accepted requests (OndevaiQuestion, SPEC.md rule 30). The review screen opens
+ * once both the reading and that question are done; when requests were chosen, the lines are
+ * matched to the neighbours' lists first (rule 31).
+ *
+ * SPEC.md rules 9b, 10, 10a, 30, 31. Section 5 (branding).
  */
 
 /* eslint-disable @next/next/no-img-element */
@@ -21,6 +26,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DeleteReceipt } from "./DeleteReceipt";
 import { deviceToday } from "@/domain/dates";
+import { OndevaiQuestion } from "./OndevaiQuestion";
 
 export function ReadingStep({ receiptId, groupId, status }: { receiptId: string; groupId: string; status: "draft" | "reading" | "failed" }) {
   const router = useRouter();
@@ -29,6 +35,12 @@ export function ReadingStep({ receiptId, groupId, status }: { receiptId: string;
   // Why it did not read, when it is not the photo: a limit, or Gemini busy (rule 10a).
   const [why, setWhy] = useState<string | null>(null);
   const started = useRef(false);
+  // The reading finished, and the answer to the OndeVai question: pending, no, or requests chosen.
+  const [readDone, setReadDone] = useState(false);
+  const [ondevai, setOndevai] = useState<"pending" | "no" | "chosen">("pending");
+  const [matching, setMatching] = useState(false);
+  const [matchNote, setMatchNote] = useState<string | null>(null);
+  const finished = useRef(false);
 
   // Asks the server to read the photo, then reloads the page to show the result.
   const read = useCallback(async () => {
@@ -47,12 +59,30 @@ export function ReadingStep({ receiptId, groupId, status }: { receiptId: string;
       if (res.status === 429) setWhy(body.error ?? "Too many readings. Try again later.");
       else if (body.reason === "busy") setWhy("Receipt reading is busy right now. Try again in a minute.");
       if (!res.ok || body.status !== "ready") throw new Error("failed");
-      router.refresh();
+      setReadDone(true);
     } catch {
       setBusy(false);
       setFailed(true);
     }
-  }, [receiptId, router]);
+  }, [receiptId]);
+
+  // Once the reading and the OndeVai question are both done: match the chosen requests (rule 31),
+  // then open the review screen. A failed match still opens it, with Match again there.
+  useEffect(() => {
+    if (!readDone || ondevai === "pending" || finished.current) return;
+    finished.current = true;
+    if (ondevai === "no") return router.refresh();
+    setMatching(true);
+    void (async () => {
+      const res = await fetch(`/api/v1/receipts/${receiptId}/match`, { method: "POST" }).catch(() => null);
+      if (!res?.ok) {
+        const b = res ? ((await res.json().catch(() => ({}))) as { error?: string }) : {};
+        setMatchNote(b.error ?? "Could not match the lines.");
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+      router.refresh();
+    })();
+  }, [readDone, ondevai, receiptId, router]);
 
   useEffect(() => {
     if (status === "draft" && !started.current) {
@@ -118,12 +148,16 @@ export function ReadingStep({ receiptId, groupId, status }: { receiptId: string;
       {/* Status text */}
       <div className="flex flex-col items-center gap-1 pt-1.5">
         <p className="text-[17px] font-extrabold text-paper">
-          {busy ? "Reading your receipt" : "Waiting for the reading"}
+          {matching ? "Matching lines to the OndeVai lists" : readDone ? "Receipt read" : busy ? "Reading your receipt" : "Waiting for the reading"}
         </p>
         <p className="text-[13px] text-sand">
-          This usually takes 10 to 30 seconds.
+          {matchNote ? `${matchNote} You can match again on the next screen.` : readDone && ondevai === "pending" ? "Answer the question below to continue." : "This usually takes 10 to 30 seconds."}
         </p>
       </div>
+
+      {ondevai === "pending" && (
+        <OndevaiQuestion groupId={groupId} receiptId={receiptId} onDone={(chosen) => setOndevai(chosen ? "chosen" : "no")} />
+      )}
 
       {/* Delete link (the receipt photo is kept, so this is a soft action) */}
       <DeleteReceipt receiptId={receiptId} groupId={groupId} />

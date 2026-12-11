@@ -11,6 +11,8 @@ import { withUser } from "@/server/api";
 import { matchReceipt } from "@/server/services/matching";
 
 export const dynamic = "force-dynamic";
+// The model can take up to 30 seconds to pair the lines.
+export const maxDuration = 60;
 
 type Ctx = { params: Promise<{ receiptId: string }> };
 

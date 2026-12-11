@@ -20,37 +20,13 @@ import "server-only";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import { items, receiptOndevaiRequests } from "@/server/db/schema";
-import { parsePairings, planMatch, type ItemOutcome, type OndevaiRequest } from "@/domain/matching";
+import { parsePairings, planMatch, type ItemOutcome } from "@/domain/matching";
+import { parseRequest } from "@/domain/ondevaiSend";
 import { pairLinesWithLists } from "@/server/integrations/geminiMatch";
 import { GeminiBusyError } from "@/server/integrations/gemini";
 import { assertCurrentMember } from "./groups";
 import { ServiceError } from "./errors";
 import { assertOwnReceipt, insertSplit, receiptForMember } from "./receipts";
-
-/**
- * Reads a request copy kept on the receipt back into the shape matching needs. The copy was taken
- * from OndeVai's answer when the helper chose the request (rule 30); anything malformed is left out
- * rather than guessed.
- */
-function toRequest(raw: unknown): OndevaiRequest | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.code !== "string" || !Array.isArray(r.items)) return null;
-  const list = r.items.flatMap((entry) => {
-    if (typeof entry !== "object" || entry === null) return [];
-    const i = entry as Record<string, unknown>;
-    if (typeof i.itemId !== "number" || typeof i.product !== "string") return [];
-    return [{
-      itemId: i.itemId,
-      position: typeof i.position === "number" ? i.position : 0,
-      product: i.product,
-      brand: typeof i.brand === "string" ? i.brand : null,
-      rule: i.rule === "only_this_brand" ? ("only_this_brand" as const) : ("other_brand_ok" as const),
-      quantity: typeof i.quantity === "number" && i.quantity > 0 ? Math.floor(i.quantity) : 1,
-    }];
-  });
-  return { code: r.code, requesterFirstName: typeof r.requesterFirstName === "string" ? r.requesterFirstName : "", items: list };
-}
 
 /**
  * Matches one receipt in review against its chosen OndeVai requests (SPEC.md rule 31) and writes
@@ -66,7 +42,7 @@ export async function matchReceipt(userId: string, receiptId: string) {
   if (receipt.status !== "ready") throw new ServiceError("invalid", "Lines can only be matched before the receipt is saved.");
 
   const chosen = await db.select().from(receiptOndevaiRequests).where(eq(receiptOndevaiRequests.receiptId, receiptId));
-  const requests = chosen.map((c) => toRequest(c.request)).filter((r): r is OndevaiRequest => r !== null);
+  const requests = chosen.map((c) => parseRequest(c.request)).filter((r) => r !== null);
   if (requests.length === 0) throw new ServiceError("invalid", "Choose an OndeVai request for this receipt first.");
 
   const lines = await db

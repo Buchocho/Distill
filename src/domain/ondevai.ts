@@ -88,6 +88,15 @@ export function errorCode(body: unknown): string | null {
   return typeof code === "string" ? code : null;
 }
 
+/** Reads OndeVai's sentence from an error answer (contract section 1); null when there is none. */
+export function errorMessage(body: unknown): string | null {
+  if (typeof body !== "object" || body === null) return null;
+  const error = (body as Record<string, unknown>).error;
+  if (typeof error !== "object" || error === null) return null;
+  const message = (error as Record<string, unknown>).message;
+  return typeof message === "string" && message.trim() ? message.trim().slice(0, 300) : null;
+}
+
 /** The outcomes of a connect attempt that the Group screen reports (rule 27). */
 export type ConnectOutcome = "connected" | "cancelled" | "expired" | "unavailable" | "failed";
 

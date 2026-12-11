@@ -29,9 +29,14 @@
  *   into two, so each part can have its own category (rules 6c and 8c, added 10 Dec 2026);
  * - correct the date and the time printed on the receipt in visible fields, which also work with a
  *   mouse on a laptop (rule 6d; the date field was invisible before 10 Dec 2026).
+ * - see the lines matched to a neighbour's OndeVai request marked "For Joana (OndeVai)": no
+ *   category, no Split, out of the household's split but in the sum check; confirm a line the
+ *   matcher was unsure of, or give any of them back to the household; match the receipt to OndeVai
+ *   requests here if it was not done while reading (rules 30 to 32, added 11 Dec 2026).
  * Save is never blocked by unsorted items or a value marked unsure. It is blocked while a price
  * is empty, so no price is ever saved that nobody entered, and while the items do not add up to
- * the printed total or the total is empty (rule 8). Until then the receipt stays in the list as
+ * the printed total or the total is empty (rule 8), and while an OndeVai match waits for an answer
+ * (rule 31). Until then the receipt stays in the list as
  * "Review and save", outside the period's accounts.
  * Amounts are typed and shown in the group's currency style (rule 2b).
  */
@@ -44,6 +49,7 @@ import { findDuplicate, isTaxLine, suggestPrice, sumBlock, sumCheck, type ItemUn
 import { canSplit, quantityLabel, splitLine } from "@/domain/lines";
 import { dateLooksWrong, deviceToday, longDate } from "@/domain/dates";
 import { DeleteReceipt } from "./DeleteReceipt";
+import { OndevaiQuestion } from "./OndevaiQuestion";
 
 type Category = { id: string; name: string };
 type Item = {
@@ -57,6 +63,8 @@ type Item = {
   quantity: string;
   unit: ItemUnit;
   unitPriceCents: number | null;
+  ondevaiRequestCode: string | null;
+  matchState: "unclear" | null;
 };
 
 type Saved = {
@@ -85,6 +93,10 @@ interface Row {
   quantity: string;
   unit: ItemUnit;
   unitPriceCents: number | null;
+  /** The OndeVai request this line is for, or null for the household (rule 32). */
+  ondevai: string | null;
+  /** The matcher was unsure; the member confirms before saving (rule 31). */
+  unclear: boolean;
 }
 
 const NEW = "__new";
@@ -140,6 +152,8 @@ export function ReviewForm(props: {
   photoCount: number;
   receiptNumber: string | null;
   saved: Saved[];
+  /** The OndeVai requests chosen for this receipt, and whether the member could choose some (rule 30). */
+  ondevai: { requests: { code: string; requesterFirstName: string }[]; canAsk: boolean };
 }) {
   const router = useRouter();
   const { prefix, suffix } = currencyAffix(props.currency);
@@ -164,8 +178,15 @@ export function ReviewForm(props: {
       unit: i.unit,
       unitPriceCents: i.unitPriceCents,
       choice: i.categoryId ? `c:${i.categoryId}` : i.proposedCategory ? `p:${i.proposedCategory}` : "none",
+      ondevai: i.ondevaiRequestCode,
+      unclear: i.matchState === "unclear",
     })),
   );
+  // Asking "Is this receipt for OndeVai?" from the review screen (rule 30), and matching after it.
+  const [asking, setAsking] = useState(false);
+  const [matchError, setMatchError] = useState<string | null>(null);
+  const nameOf = (code: string | null) => props.ondevai.requests.find((q) => q.code === code)?.requesterFirstName || "your neighbour";
+  const unclearCount = rows.filter((r) => r.ondevai && r.unclear).length;
   const [newName, setNewName] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -267,26 +288,51 @@ export function ReviewForm(props: {
    * the price the person sees. The keeping step stands down meanwhile.
    */
   async function split(key: string, count: number) {
-    savingNow.current = true;
     setSplitError(null);
+    const error = await serverChange(`/api/v1/items/${key}/split`, "POST", { count }, "Could not split this line.");
+    if (error) setSplitError(error);
+  }
+
+  /**
+   * Makes a change on the server that reshapes the lines (a split, an OndeVai match or answer), then
+   * reloads the screen. Corrections not yet kept are sent first, so nothing typed is lost (rule 8b).
+   * Returns the error to show, or nothing once the page reloads.
+   */
+  async function serverChange(url: string, method: "POST" | "PATCH", body: unknown, fallback: string): Promise<string | null> {
+    savingNow.current = true;
     if (sent.current !== null && sent.current !== corrections) {
       const kept = await fetch(keepUrl, { method: "PATCH", headers: { "content-type": "application/json" }, body: corrections }).catch(() => null);
       if (!kept?.ok) {
         savingNow.current = false;
-        return setSplitError("Could not keep your corrections first. Check your connection and try again.");
+        return "Could not keep your corrections first. Check your connection and try again.";
       }
     }
-    const res = await fetch(`/api/v1/items/${key}/split`, {
-      method: "POST",
+    const res = await fetch(url, {
+      method,
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ count }),
+      body: body === undefined ? undefined : JSON.stringify(body),
     }).catch(() => null);
     if (!res?.ok) {
       savingNow.current = false;
-      const body = res ? ((await res.json().catch(() => ({}))) as { error?: string }) : {};
-      return setSplitError(body.error ?? "Could not split this line. Check your connection and try again.");
+      const b = res ? ((await res.json().catch(() => ({}))) as { error?: string }) : {};
+      return b.error ?? `${fallback} Check your connection and try again.`;
     }
     window.location.reload();
+    return null;
+  }
+
+  /** The member's answer on a matched line: it is the neighbour's, or it goes back to the household (rules 31, 32). */
+  async function answer(key: string, action: "keep" | "household") {
+    setMatchError(null);
+    const error = await serverChange(`/api/v1/items/${key}/ondevai`, "PATCH", { action }, "That did not work.");
+    if (error) setMatchError(error);
+  }
+
+  /** Matches the lines to the chosen OndeVai requests, again from the reading's lines (rule 31). */
+  async function match() {
+    setMatchError(null);
+    const error = await serverChange(`/api/v1/receipts/${props.receiptId}/match`, "POST", undefined, "Could not match the lines.");
+    if (error) setMatchError(error);
   }
 
   /** Records that the person changed a value the reading was unsure of, so its mark goes. */
@@ -332,6 +378,8 @@ export function ReviewForm(props: {
       setErrors({ ...(body.fields ?? {}), form: body.error ?? "Could not save. Check your connection and try again." });
       return;
     }
+    // A receipt with lines for OndeVai opens as saved, where they are sent (rule 33).
+    if (rows.some((r) => r.ondevai)) return window.location.reload();
     router.push(`/groups/${props.groupId}/receipts`);
     router.refresh();
   }
@@ -414,6 +462,35 @@ export function ReviewForm(props: {
         </div>
       </section>
 
+      {props.ondevai.requests.length > 0 ? (
+        <section aria-label="OndeVai" className="flex flex-col gap-2 rounded-2xl border-[1.5px] border-dark-line px-4 py-3">
+          {props.ondevai.requests.map((q) => {
+            const own = rows.filter((r) => r.ondevai === q.code);
+            const cents = own.reduce((sum, r) => sum + (parseAmount(r.price) ?? 0), 0);
+            return (
+              <p key={q.code} className="text-sm">
+                <b>For {q.requesterFirstName || "your neighbour"} (OndeVai):</b>{" "}
+                {own.length === 0 ? "nothing matched on this receipt." : `${own.length} line${own.length === 1 ? "" : "s"}, ${formatMoney(cents, props.currency)}.`}
+              </p>
+            );
+          })}
+          <p className="text-[13px] text-sand">These lines leave the household split and are sent to OndeVai when you save.</p>
+          {matchError && <p role="alert" className="text-[13px] font-semibold text-orange">{matchError}</p>}
+          <button type="button" onClick={() => void match()} className="min-h-11 self-start text-[13px] font-bold text-orange underline underline-offset-2">Match again</button>
+        </section>
+      ) : props.ondevai.canAsk && (
+        asking ? (
+          <OndevaiQuestion groupId={props.groupId} receiptId={props.receiptId} startOpen
+            onDone={(chosen) => { setAsking(false); if (chosen) void match(); }} />
+        ) : (
+          <button type="button" onClick={() => setAsking(true)}
+            className="min-h-11 self-start px-1 text-[13px] font-bold text-orange underline underline-offset-2">
+            Shopping for an OndeVai neighbour on this receipt?
+          </button>
+        )
+      )}
+      {matchError && props.ondevai.requests.length === 0 && <p role="alert" className="px-1 text-[13px] font-semibold text-orange">{matchError}</p>}
+
       <ul aria-label="Items" className="rounded-2xl bg-dark-card px-4">
         {rows.map((r, i) => {
           const attention = r.choice === "none";
@@ -423,7 +500,8 @@ export function ReviewForm(props: {
           // Quantity shown under the name, and whether the line can be split (rules 6c, 8c).
           const qty = quantityLabel(r, props.currency);
           const linePrice = prices[i];
-          const splittable = linePrice !== null && canSplit({ ...r, priceCents: linePrice });
+          // A neighbour's line is not split: matching already took the units the list asks for (rule 32).
+          const splittable = !r.ondevai && linePrice !== null && canSplit({ ...r, priceCents: linePrice });
           const preview = splittable && splitting?.key === r.key
             ? splitLine({ quantity: r.quantity, unit: r.unit, unitPriceCents: r.unitPriceCents, priceCents: linePrice, discountCents: r.discountCents }, splitting.count)
             : null;
@@ -464,7 +542,26 @@ export function ReviewForm(props: {
                   </div>
                 </div>
               )}
+              {r.ondevai && r.unclear && (
+                <div className="flex flex-col gap-2 rounded-xl border-[1.5px] border-orange bg-dark px-3 py-2.5">
+                  <p className="text-[13px] font-bold text-paper">Is this for {nameOf(r.ondevai)}? Distill was not sure.</p>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => void answer(r.key, "household")} className="min-h-11 flex-1 rounded-lg border border-dark-line text-sm font-bold text-paper">No, keep for us</button>
+                    <button type="button" onClick={() => void answer(r.key, "keep")} className="min-h-11 flex-1 rounded-lg bg-orange text-sm font-extrabold text-ink">Yes, for {nameOf(r.ondevai)}</button>
+                  </div>
+                </div>
+              )}
               <div className="flex items-center gap-3">
+                {r.ondevai ? (
+                  <div className="flex min-w-0 flex-1 flex-col items-start">
+                    <span className="rounded-full bg-orange/20 px-2.5 py-1 text-[13px] font-extrabold text-orange">For {nameOf(r.ondevai)} (OndeVai)</span>
+                    {!r.unclear && (
+                      <button type="button" onClick={() => void answer(r.key, "household")} className="min-h-11 text-[13px] font-semibold text-sand underline underline-offset-2">
+                        Not for {nameOf(r.ondevai)}
+                      </button>
+                    )}
+                  </div>
+                ) : (
                 <Picker id={`cat-${r.key}`} label={`Category for ${r.name || `item ${i + 1}`}`} value={r.choice} attention={attention} muted={skipped}
                   onChange={(v) => update(r.key, { choice: v })}>
                   {attention && <option value="none">Choose a category</option>}
@@ -473,6 +570,7 @@ export function ReviewForm(props: {
                   <option value={NEW}>New category...</option>
                   <option value={SKIP}>{skipped ? "Unsorted, sort later" : "Leave unsorted"}</option>
                 </Picker>
+                )}
                 <label className="flex h-11 shrink-0 items-center justify-end text-[23px] font-extrabold tabular-nums">
                   <span className="sr-only">Price of {r.name || `item ${i + 1}`}</span>
                   {prefix}
@@ -554,7 +652,7 @@ export function ReviewForm(props: {
         {errors.form && <p role="alert" className="px-1 text-sm font-semibold text-orange">{errors.form}{errors.items ? ` ${errors.items}` : ""}</p>}
         <div className="flex flex-wrap gap-2.5">
           <DeleteReceipt receiptId={props.receiptId} groupId={props.groupId} compact />
-          <button type="button" onClick={() => void save()} disabled={saving || blocked || missingCount > 0 || sumStop !== null}
+          <button type="button" onClick={() => void save()} disabled={saving || blocked || missingCount > 0 || sumStop !== null || unclearCount > 0}
             className="min-h-13 flex-1 rounded-xl bg-orange text-base font-extrabold text-ink disabled:opacity-40">
             {saving ? "Saving..." : duplicate?.kind === "warn" ? "Save anyway" : "Save receipt"}
           </button>
@@ -573,6 +671,7 @@ export function ReviewForm(props: {
           </p>
         )}
         {sumStop === "no-total" && <p className="text-center text-[13px] text-sand">Enter the printed total to save.</p>}
+        {unclearCount > 0 && <p className="text-center text-[13px] text-sand">Answer the {unclearCount === 1 ? "line" : `${unclearCount} lines`} marked for OndeVai to save.</p>}
       </div>
     </>
   );
