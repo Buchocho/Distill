@@ -17,6 +17,8 @@
   --color-sand: #c9c0b5;
   --color-green: #2e6b45;
   --color-green-tint: #ddebdf;
+  /* Green for text on the dark Receipts screens: 8.8:1 on dark, where --color-green is 2.6:1 (WCAG AA needs 4.5:1). */
+  --color-green-on-dark: #7ccf95;
   --color-red: #a8261e;
   --color-red-tint: #f6dedb;
   --font-sans: "Open Sans", system-ui, sans-serif;

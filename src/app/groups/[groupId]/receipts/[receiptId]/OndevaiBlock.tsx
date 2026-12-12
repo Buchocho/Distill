@@ -133,7 +133,7 @@ export function OndevaiBlock({ receiptId, groupId, currency, mine, initial }: {
               <span className="text-base font-extrabold">For {r.requesterFirstName || "a neighbour"} (OndeVai)</span>
               {r.lines.length > 0 && <span className="text-lg font-extrabold tabular-nums">{formatMoney(r.totalCents, currency)}</span>}
             </div>
-            <p className={`text-[13px] font-bold ${good ? "text-green" : r.sendStatus === "moved_to_household" ? "text-sand" : "text-orange"}`}>
+            <p className={`text-[13px] font-bold ${good ? "text-green-on-dark" : r.sendStatus === "moved_to_household" ? "text-sand" : "text-orange"}`}>
               {sendLabel(r.sendStatus)}{remote ? ` · ${remote}` : ""}
             </p>
             {r.lines.length > 0 && (
