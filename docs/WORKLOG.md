@@ -590,3 +590,17 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
 - Verified: type check and lint clean; the new colour is in the built stylesheet.
 - Not checked live: splitting a counted line for a request, an unsure match, a refusal with Move to household. "ASAS FRANGO ASSADAS KG" showed no weight: Maduabuchi confirmed the receipt prints it as one packaged item with no weight, so the reading was right.
 
+## 2026-12-12: Assignment 3, step A3-9: the endpoints OndeVai calls
+
+- Goal: Distill's side of contract section 4, so OndeVai can start use case 2 and recover any send.
+- Prompts: "Push and get started on A3-9" (also: the chicken line has no weight because the receipt sells it as a packaged item).
+- Changed:
+  - New `src/domain/guest.ts` and `tests/unit/guest.test.ts` (10 tests): checking OndeVai's body, the return address on OndeVai's site only, reading limits, the day in Portugal, session times, lines status.
+  - New `src/server/partnerApi.ts`: `withPartner` checks `DISTILL_INBOUND_KEY` and X-Acting-User, logs each call, answers in the contract's error shape.
+  - New `src/server/services/guestSessions.ts` (`createGuestSession`, `requestLines`) and routes `POST /api/v1/guest-sessions`, `GET /api/v1/requests/{code}/lines`.
+  - Migration 0019: `ondevai_sends.acting_email` and `body`; member sends now keep both, and older sends are rebuilt (`rebuildMemberSend`).
+  - `.env.example` (`DISTILL_INBOUND_KEY`), Playwright test key, e2e test, DATA_MODEL, CODE_MAP, BUSINESS_RULES (38, 40, 41 built; 39, 44 partly), API.md, SPEC.
+- Verified: type check and lint clean; unit tests 206 passed; the three OndeVai e2e API tests passed. A script outside the repository called both routes against a scratch database: 401 without or with a wrong key, 400 without X-Acting-User or with a foreign return address, 201 with a gs_ id and a link (only its hash stored), lines in progress then expired, none for an unknown code, a new session closing the old one, a member send returned with its body to its helper and 403 not_the_helper to another, and 429 at the 21st reading. All passed.
+- Not checked: calls from OndeVai's server. The link leads to /guest/{token}, which does not exist until step A3-10.
+- Open: Maduabuchi generates the key, sets DISTILL_INBOUND_KEY on Vercel (Production and Preview) and sends it to Simeon privately. Timestamps are sent with Z, which is ISO 8601 with offset; to confirm OndeVai reads them.
+

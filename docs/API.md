@@ -52,3 +52,20 @@ Authentication: the browser session cookie, or `Authorization: Bearer <Supabase 
 | GET | /receipts/{receiptId}/photos/{n} | Redirects to a fresh 10 minute link to photo n (1 is the first). Members only. |
 | PATCH | /receipts/{receiptId}/review | Keep the corrections made so far on a receipt in status `ready`, with optional `purchaseTime` (`"HH:MM"` or null) and `timeUnclear` (rule 6d), before it is saved (rule 8b). Body: `{ "storeName", "receiptNumber" \| null, "purchaseDate", "totalCents" \| null, "totalUnclear", "dateUnclear", "items": [{ "id", "name", "priceCents" \| null, "discountCents" \| null, "categoryId" \| null, "proposedCategory" \| null, "unclear" }] }`. A null `priceCents` is a price not filled in yet. The lines are the ones the reading made, matched by `id`; lines cannot be added or removed. Nothing here enters the group's balance, which counts only saved receipts. The payer only. |
 | POST | /receipts/{receiptId}/save | Save a receipt in status `ready`. Body: `{ "storeName", "receiptNumber" \| null, "purchaseDate": "YYYY-MM-DD" \| null, "purchaseTime"?: "HH:MM" \| null, "totalCents": number \| null, "items": [{ "id"?, "name", "priceCents", "discountCents" \| null, "categoryId" \| null, "proposedCategory" \| null }] }`. `id` is the line's id from the reading (optional); it keeps the line's quantity, unit, unit price and brand, which the review screen does not edit (rule 6c). Without ids, they are kept by position when the number of lines is unchanged, otherwise the line is saved as 1 `each`. Prices are whole cents, the price paid after the item's discount; `discountCents` is information only. Negative only for a whole-receipt discount. Items may have no category. Proposed categories are created, reusing one with the same name. A receipt is saved once. Refused (400, field `totalCents`) when `totalCents` is null or the item prices do not add up to it exactly (rule 8). Refused (400) when the same store and receipt number is already saved in the group. |
+
+## Endpoints OndeVai calls (Assignment 3, API contract section 4)
+
+These two are not for signed in members. Only OndeVai's server calls them, with Distill's partner key and the helper's OndeVai email:
+
+```
+Authorization: Bearer <Distill partner key>
+X-Acting-User: rui@example.com
+```
+
+Errors use the contract's shape, not the one above: `{ "error": { "code": "invalid_key", "message": "..." } }`. Every endpoint: 401 `invalid_key` for a missing or wrong key, 400 `invalid_body` for a missing X-Acting-User, 500 `internal_error`.
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | /guest-sessions | A one-time link for a helper with no Distill account (SPEC.md rules 38 to 41). Body `{ "returnUrl": "https://ondevai.onrender.com/deliveries/8", "requests": [ ...as in contract 3.1 ] }`, at most 10 requests. Answers 201 `{ "sessionId", "url", "linkExpiresAt", "sessionMinutes": 10 }`. The link works once and lapses after 2 minutes unopened; a new session closes the helper's older one. 400 `invalid_body` (return address not on OndeVai's site, no requests, a request without items or twice); 429 `reading_limit_reached` (20 readings today for this helper) or `partner_limit_reached` (100 guest readings today). |
+| GET | /requests/{code}/lines | What Distill sent for a request, in either use case (rule 44): `{ "code", "status", "sessionId", "sentAt", "match" }`. `status` is `sent` (with `match`, the body sent to OndeVai), `in_progress` (the helper's session is live), `expired` (it ran out) or `none`. `sessionId` is null for a member's send and for `none`. 403 `not_the_helper` when the lines were sent for another helper. |
+

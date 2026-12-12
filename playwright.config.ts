@@ -20,6 +20,8 @@ export default defineConfig({
     env: {
       NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
       NEXT_PUBLIC_SUPABASE_ANON_KEY: "test-anon-key",
+      // A made-up partner key, so the OndeVai partner endpoints can be shown to refuse a wrong one.
+      DISTILL_INBOUND_KEY: "test-inbound-key",
       DATABASE_URL: process.env.DATABASE_URL ?? "postgres://test:test@127.0.0.1:6543/test",
     },
     url: "http://localhost:3000",

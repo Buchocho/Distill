@@ -41,3 +41,13 @@ test("the OndeVai receipt API refuses callers who are not signed in", async ({ r
     expect(res.status(), `${method} ${path}`).toBe(401);
   }
 });
+
+// Use case 2 (contract section 4): the endpoints OndeVai calls refuse anyone without Distill's partner key.
+test("the partner endpoints refuse calls without the partner key", async ({ request }) => {
+  const post = await request.post("/api/v1/guest-sessions", { data: {}, headers: { "X-Acting-User": "rui@example.com" } });
+  expect(post.status()).toBe(401);
+  expect((await post.json()).error.code).toBe("invalid_key");
+  const get = await request.get("/api/v1/requests/FRN8D3LV/lines", { headers: { Authorization: "Bearer wrong", "X-Acting-User": "rui@example.com" } });
+  expect(get.status()).toBe(401);
+  expect((await get.json()).error.code).toBe("invalid_key");
+});

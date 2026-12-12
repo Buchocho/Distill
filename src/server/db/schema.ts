@@ -426,7 +426,7 @@ export const readings = pgTable(
 
 /* ---------------------------------------------------------------------------------------------
  * OndeVai integration (Assignment 3, SPEC.md rules 27 to 45). Field names and ids follow the
- * shared API contract with OndeVai (Google Doc "OndeVai x Distill: API Contract").
+ * shared API contract with OndeVai (docs/API_CONTRACT.md, contract 0.5).
  * ------------------------------------------------------------------------------------------- */
 
 /**
@@ -577,6 +577,10 @@ export const ondevaiSends = pgTable(
     // OndeVai's error code and message from the last refusal, shown to the member (rule 34).
     lastErrorCode: text("last_error_code"),
     lastErrorMessage: text("last_error_message"),
+    // The OndeVai email the send was made for (X-Acting-User) and the body sent, so OndeVai can
+    // look a send up by request code with GET /requests/{code}/lines (contract 4.2, rule 44).
+    actingEmail: text("acting_email"),
+    body: jsonb("body"),
     attempts: integer("attempts").notNull().default(0),
     lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
     sentAt: timestamp("sent_at", { withTimezone: true }),

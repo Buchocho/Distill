@@ -18,7 +18,7 @@
 import "server-only";
 import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "@/server/db/client";
-import { groups, itemChanges, items, ledgers, ondevaiConnections, ondevaiSends, receiptOndevaiRequests } from "@/server/db/schema";
+import { groups, itemChanges, items, ledgers, ondevaiConnections, ondevaiSends, receiptOndevaiRequests, receipts } from "@/server/db/schema";
 import {
   parseAcceptedRequests, parseRequest, receiptMatchBody, refusalMessage, refusalOutcome, type AcceptedRequest,
 } from "@/domain/ondevaiSend";
@@ -187,7 +187,8 @@ export async function sendToOndevai(userId: string, receiptId: string) {
     } else {
       try {
         await callOndevai("PUT", `/requests/${encodeURIComponent(send.requestCode)}/receipt-match`, { body, actingUser: email });
-        update = { status: "sent", sentAt: new Date(), lastErrorCode: null, lastErrorMessage: null };
+        // What was sent and for whom, so OndeVai can look it up again by request code (contract 4.2).
+        update = { status: "sent", sentAt: new Date(), lastErrorCode: null, lastErrorMessage: null, actingEmail: email, body };
       } catch (error) {
         if (error instanceof OndevaiRefusedError) {
           if (error.code === "not_connected") await forgetConnection(userId);
@@ -204,6 +205,26 @@ export async function sendToOndevai(userId: string, receiptId: string) {
       .where(eq(ondevaiSends.id, send.id));
   }
   return ondevaiBlock(userId, receiptId);
+}
+
+/**
+ * Rebuilds what a member's send for one request contained, for a send made before Distill kept
+ * the body (before migration 0019, 12 Dec 2026), so OndeVai can still look it up (contract 4.2).
+ * Returns the body and the OndeVai email of the receipt's payer today, or null when the receipt or
+ * request is gone.
+ */
+export async function rebuildMemberSend(receiptId: string, code: string, sendId: string) {
+  const [receipt] = await db.select().from(receipts).where(eq(receipts.id, receiptId));
+  if (!receipt) return null;
+  const request = (await chosenRequests(receiptId)).find((r) => r.code === code);
+  if (!request) return null;
+  const lines = await db
+    .select()
+    .from(items)
+    .where(and(eq(items.receiptId, receiptId), eq(items.ondevaiRequestCode, code), isNull(items.deletedAt)))
+    .orderBy(asc(items.position));
+  const body = receiptMatchBody(receipt, request, lines.map((l) => ({ ...l, ondevaiItemId: l.ondevaiItemId as number })), sendId, "distill_member");
+  return body ? { body, email: await ondevaiEmailOf(receipt.createdBy) } : null;
 }
 
 /**
