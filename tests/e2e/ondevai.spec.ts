@@ -51,3 +51,14 @@ test("the partner endpoints refuse calls without the partner key", async ({ requ
   expect(get.status()).toBe(401);
   expect((await get.json()).error.code).toBe("invalid_key");
 });
+
+// Use case 2 (SPEC.md rules 38, 39, 42): the guest screen and its API need a live guest link.
+test("the guest API refuses anyone without a guest link, and an unknown link says so", async ({ request }) => {
+  for (const [path, method] of [["/api/v1/guest", "GET"], ["/api/v1/guest/photo", "POST"], ["/api/v1/guest/send", "POST"], ["/api/v1/guest/finish", "POST"]] as const) {
+    const res = await request.fetch(path, { method, data: method === "POST" ? {} : undefined });
+    expect(res.status(), path).toBe(403);
+  }
+  const link = await request.get("/guest/short", { maxRedirects: 0 });
+  expect(link.status()).toBe(307);
+  expect(link.headers().location).toContain("/guest?problem=unknown");
+});

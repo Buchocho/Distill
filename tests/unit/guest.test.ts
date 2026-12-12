@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  checkSessionBody, guestLimitReached, isEmail, isOndevaiAddress, linesStatus, sessionLive, startOfLisbonDay,
+  checkSessionBody, guestLimitReached, guestMayAct, isEmail, isOndevaiAddress, linesStatus, resultUrl, sessionLive, startOfLisbonDay, timeLeft,
 } from "@/domain/guest";
 
 const request = {
@@ -85,5 +85,26 @@ describe("session times", () => {
     expect(linesStatus([], now)).toBe("none");
     expect(linesStatus([created], now)).toBe("in_progress");
     expect(linesStatus([{ ...created, status: "closed" }], now)).toBe("expired");
+  });
+});
+
+describe("ending a session", () => {
+  it("returns the helper to OndeVai's page with the session and the result", () => {
+    expect(resultUrl("https://ondevai.onrender.com/deliveries/8", "gs_7d4e5f6a", "sent"))
+      .toBe("https://ondevai.onrender.com/deliveries/8?sessionId=gs_7d4e5f6a&result=sent");
+  });
+  it("lets a Send finish up to 90 seconds after the 10 minutes, and nothing else", () => {
+    const end = new Date("2026-12-12T18:40:00Z");
+    expect(guestMayAct(end, new Date("2026-12-12T18:39:59Z"))).toBe(true);
+    expect(guestMayAct(end, new Date("2026-12-12T18:40:30Z"))).toBe(false);
+    expect(guestMayAct(end, new Date("2026-12-12T18:40:30Z"), true)).toBe(true);
+    expect(guestMayAct(end, new Date("2026-12-12T18:41:31Z"), true)).toBe(false);
+    expect(guestMayAct(null, end)).toBe(false);
+  });
+  it("shows the time left and warns from 5 minutes", () => {
+    const end = new Date("2026-12-12T18:40:00Z");
+    expect(timeLeft(end, new Date("2026-12-12T18:30:00Z"))).toEqual({ minutes: 10, seconds: 0, warn: false });
+    expect(timeLeft(end, new Date("2026-12-12T18:35:00Z"))).toEqual({ minutes: 5, seconds: 0, warn: true });
+    expect(timeLeft(end, new Date("2026-12-12T18:45:00Z"))).toEqual({ minutes: 0, seconds: 0, warn: true });
   });
 });

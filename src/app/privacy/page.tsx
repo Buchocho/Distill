@@ -55,6 +55,11 @@ export default function Privacy() {
             with the store name, date, time and total printed on the receipt. Your household&apos;s lines, categories, members and
             balance are never sent. Disconnect at any time on the Group screen.
           </li>
+          <li>
+            <b>OndeVai helpers without a Distill account</b> can upload one receipt through a link from OndeVai. Distill gets their
+            OndeVai email from OndeVai. The photo is deleted as soon as the lines are sent, or after 10 minutes if they are not.
+            Only the lines sent to a neighbour&apos;s request are kept, with the store, date, time and total, for 90 days.
+          </li>
         </ul>
       </section>
       <section>

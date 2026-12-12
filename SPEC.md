@@ -178,7 +178,7 @@ Each step works end to end, with tests, before the next starts. A step is done o
 | A3-7 | Connect OndeVai (27 to 29) | 14 Dec | Done. Checked by hand on the live app 11 Dec with OndeVai's demo account: connect, cancel and disconnect from Distill work. A disconnect made in OndeVai shows in Distill only on its next call (raised with OndeVai) |
 | A3-8 | Use case 1 end to end (30 to 37) | 15 Dec | Done. Checked by hand on the live app 12 Dec with OndeVai: a receipt all for Pedro's request sent and followed through bought, delivered and repaid; a mixed receipt sent one line to Pedro while the household's lines kept their categories and stayed in Categories and Balance, without Pedro's line. Not yet checked live: splitting a counted line for a request, an unsure match, a refusal with Move to household |
 | A3-9 | Distill endpoints: GET /requests/{code}/lines, POST /guest-sessions | 15 Dec | Built 12 Dec; checked on a scratch database. Needs DISTILL_INBOUND_KEY on Vercel and the key sent to OndeVai. The link leads to the guest screen of step A3-10 |
-| A3-10 | Guest screen (38 to 45) | 16 Dec | Not started |
+| A3-10 | Guest screen (38 to 45) | 16 Dec | Built 12 Dec; checked on a scratch database with fake Gemini, storage and OndeVai. To check live once OndeVai calls POST /guest-sessions |
 | A3-11 | Contract, integration and end to end tests on the live apps, including OndeVai down | 17 Dec | Not started |
 
 ## 7. Change from the approved specification

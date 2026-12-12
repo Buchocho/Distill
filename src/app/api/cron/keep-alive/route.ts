@@ -1,10 +1,13 @@
 /**
  * GET /api/cron/keep-alive: the daily job that stops the free Supabase project from pausing.
  * Schedule: 06:17 UTC every day, set in vercel.json. See src/server/services/system.ts for why.
+ * It also clears guest data that is due: sessions whose time ran out and guest receipts kept for
+ * OndeVai past their 90 days (SPEC.md rules 39 and 44).
  * Not part of the public API and not listed in docs/API.md.
  */
 
 import { keepAlive } from "@/server/services/system";
+import { cleanUpGuests } from "@/server/services/guestReceipts";
 
 export const dynamic = "force-dynamic";
 
@@ -17,8 +20,9 @@ export async function GET(request: Request) {
   }
   try {
     const result = await keepAlive();
-    console.log("keep-alive ok", result);
-    return Response.json({ ok: true, ...result });
+    const guests = await cleanUpGuests();
+    console.log("keep-alive ok", result, guests);
+    return Response.json({ ok: true, ...result, guests });
   } catch (error) {
     console.error("keep-alive failed", error);
     return Response.json({ ok: false }, { status: 500 });

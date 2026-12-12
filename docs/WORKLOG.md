@@ -604,3 +604,16 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
 - Not checked: calls from OndeVai's server. The link leads to /guest/{token}, which does not exist until step A3-10.
 - Open: Maduabuchi generates the key, sets DISTILL_INBOUND_KEY on Vercel (Production and Preview) and sends it to Simeon privately. Timestamps are sent with Z, which is ISO 8601 with offset; to confirm OndeVai reads them.
 
+## 2026-12-12: Assignment 3, step A3-10: the guest screen
+
+- Goal: an OndeVai helper with no Distill account scans, checks and sends one receipt within 10 minutes (SPEC.md rules 38 to 45).
+- Prompts: "Sent to Simeon. Push to live and let's get started on A3-10." (Maduabuchi generated `DISTILL_INBOUND_KEY`, set it on Vercel and sent it to Simeon privately.)
+- Changed:
+  - New `src/server/services/guestReceipts.ts`, `src/server/guestApi.ts`, `/guest/[token]` (opens the link, sets a cookie with its secret, 15 minutes) and `/guest` (GuestScreen: timer, scan, review with store, date and time, matches to confirm, send, refusal with resend, back to OndeVai, time's up), and seven routes under `/api/v1/guest`.
+  - `guestPhotoPath` in storage (guest photos under guest/). Guest clean-up added to the daily keep-alive job. Privacy page says what is kept for guests.
+  - `src/domain/guest.ts`: `resultUrl`, `guestMayAct`, `timeLeft`, `SEND_GRACE_SECONDS`, `KEEP_SENT_DAYS`; 3 more unit tests; e2e API test for the guest routes.
+  - Rule 42 says the guest review reuses the member review form in a guest mode. Built as its own smaller screen instead, because the guest edits only store, date and time and answers matches; recorded in BUSINESS_RULES.
+- Verified: type check and lint clean; unit tests 209 passed; the four OndeVai e2e API tests passed. A script outside the repository ran the guest flow against a scratch database with fake Gemini, storage and OndeVai, using the Continente Gaia reading with Twix changed to 2: the link opened once and refused a second time; the reading counted for the helper; matching gave 3 lines to the request and split the Twix line 1 + 1; Send was refused while a line was unsure; OndeVai's refusal (bought before acceptance) showed with its reason; the corrected resend used the same send id and was sent; the session ended as sent with the photo deleted, only the 3 sent lines kept for 90 days, and OndeVai could look the send up; a second session past its 10 minutes was expired with everything deleted; the daily clean-up removed due sessions and old receipts. One bug found and fixed on the way: a new guest receipt starts as "reading", which blocked its first reading.
+- Not checked: the screen in a browser; a real Gemini reading and OndeVai through a guest link.
+- Open: OndeVai to call POST /guest-sessions from "Upload receipt" and redirect to the link; then a live test end to end.
+
