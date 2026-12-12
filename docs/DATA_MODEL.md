@@ -234,6 +234,8 @@ One send of a receipt's lines for one request (rules 33, 34, 36, 43). OndeVai's 
 | request_code | text | indexed |
 | status | text | `sending`, `sent`, `waiting`, `not_accepted`, `cancelled`, `moved_to_household` |
 | last_error_code, last_error_message | text | OndeVai's code and message from the last refusal (rule 34) |
+| acting_email | text | The OndeVai email the send was made for (X-Acting-User). Added in migration 0019 |
+| body | jsonb | The body sent to OndeVai, returned by GET /requests/{code}/lines (contract 4.2). Added in migration 0019; null for sends before 12 Dec 2026, which are rebuilt from the saved lines |
 | attempts | integer | default 0 |
 | last_attempt_at, sent_at, created_at | timestamptz | |
 

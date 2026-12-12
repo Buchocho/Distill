@@ -115,13 +115,13 @@ Status: **Built** (works and is tested or checked by hand), **Partly built** (so
 | 35 | Move to household, payer only, open period, logged | Built (step A3-8): only after OndeVai refused or cancelled, never after a successful send | `moveToHousehold` in `src/server/services/ondevaiReceipts.ts`; `OndevaiBlock.tsx` |
 | 36 | OndeVai block on the saved receipt with send and request status | Built (step A3-8): request status from OndeVai shown to the payer only, because OndeVai answers only the helper | `ondevaiBlock` in `src/server/services/ondevaiReceipts.ts`; `OndevaiBlock.tsx`; receipt page |
 | 37 | Only matched lines are ever sent | Built (step A3-8); Privacy page says what is shared | `receiptMatchBody` in `src/domain/ondevaiSend.ts`; `privacy/page.tsx` |
-| 38 | Guest sessions created only through the API with the partner key | Prepared (migration 0018); endpoint in step A3-9 | `guest_sessions` (only a hash of the link token stored) |
-| 39 | Link once, 2 minutes unopened; 10 minute session with timer and 5 minute warning; everything deleted on expiry | Prepared (migration 0018); screen in step A3-10 | `guest_sessions.link_expires_at`, `opened_at`, `expires_at`, check `guest_sessions_expiry_when_opened`; guest data cascades from the session |
-| 40 | Several requests per session; one session per helper | Not built (step A3-9) | |
-| 41 | Guest reading limits checked before the redirect | Not built (step A3-9) | |
+| 38 | Guest sessions created only through the API with the partner key | Built (step A3-9); screen in step A3-10 | `withPartner` in `src/server/partnerApi.ts`, `createGuestSession` in `src/server/services/guestSessions.ts`, `POST /api/v1/guest-sessions` |
+| 39 | Link once, 2 minutes unopened; 10 minute session with timer and 5 minute warning; everything deleted on expiry | Partly built (step A3-9): the link lapses 2 minutes after creation and only its hash is stored; opening, timer and deletion in step A3-10 | `guest_sessions`; `LINK_MINUTES`, `SESSION_MINUTES`, `sessionLive` in `src/domain/guest.ts` |
+| 40 | Several requests per session; one session per helper | Built (step A3-9): up to 10 requests; a new session closes the helper's open ones | `checkSessionBody`, `createGuestSession` |
+| 41 | Guest reading limits checked before the redirect | Built (step A3-9): 20 a day per helper email and 100 a day for all guests, from midnight in Portugal; the reading itself is counted in step A3-10 | `guestLimitReached`, `startOfLisbonDay` in `src/domain/guest.ts`; `createGuestSession` |
 | 42 | Guest screen: scan, review, sent, time's up | Not built (step A3-10) | |
 | 43 | Guest send, correction after refusal within the time, redirect with result | Not built (step A3-10) | |
-| 44 | Photo deleted after send; lines, store, date, time, total and send id kept 90 days | Prepared (migration 0018); deletion in step A3-9 | `guest_receipts.photo_path`, `delete_after`; `guest_lines` |
+| 44 | Photo deleted after send; lines, store, date, time, total and send id kept 90 days | Partly built (step A3-9): OndeVai can look up any request's send with the body sent (both use cases); photo deletion and the 90 days in step A3-10 | `ondevai_sends.body`, `acting_email` (migration 0019); `requestLines` in `src/server/services/guestSessions.ts`; `guest_receipts.photo_path`, `delete_after` |
 | 45 | Guest data separate from group receipts | Built (migration 0018): guest receipts and lines have their own tables with no link to groups, periods or members | `guest_receipts`, `guest_lines` in `src/server/db/schema.ts`; check `ondevai_sends_one_receipt` |
 
 ## Architecture rules (ARCHITECTURE.md section 3; A8 from CLAUDE.md)
