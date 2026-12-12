@@ -31,6 +31,14 @@ export function photoPath(groupId: string, receiptId: string, position: number):
 }
 
 /**
+ * Where a guest's receipt photo is stored: apart from every group, under the guest session (SPEC.md
+ * rule 45). Deleted after Send or when the session runs out (rules 39 and 44).
+ */
+export function guestPhotoPath(sessionId: string, receiptId: string): string {
+  return `guest/${sessionId}/${receiptId}.jpg`;
+}
+
+/**
  * A one time link the browser uses to upload one photo to exactly this path. The browser needs
  * the path and the token; it gets no other access to storage.
  */

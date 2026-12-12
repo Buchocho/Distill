@@ -69,3 +69,18 @@ Errors use the contract's shape, not the one above: `{ "error": { "code": "inval
 | POST | /guest-sessions | A one-time link for a helper with no Distill account (SPEC.md rules 38 to 41). Body `{ "returnUrl": "https://ondevai.onrender.com/deliveries/8", "requests": [ ...as in contract 3.1 ] }`, at most 10 requests. Answers 201 `{ "sessionId", "url", "linkExpiresAt", "sessionMinutes": 10 }`. The link works once and lapses after 2 minutes unopened; a new session closes the helper's older one. 400 `invalid_body` (return address not on OndeVai's site, no requests, a request without items or twice); 429 `reading_limit_reached` (20 readings today for this helper) or `partner_limit_reached` (100 guest readings today). |
 | GET | /requests/{code}/lines | What Distill sent for a request, in either use case (rule 44): `{ "code", "status", "sessionId", "sentAt", "match" }`. `status` is `sent` (with `match`, the body sent to OndeVai), `in_progress` (the helper's session is live), `expired` (it ran out) or `none`. `sessionId` is null for a member's send and for `none`. 403 `not_the_helper` when the lines were sent for another helper. |
 
+## Guest screen (Assignment 3, use case 2)
+
+Used only by Distill's own guest screen at `/guest`, for an OndeVai helper with no Distill account. No sign in: the session is found from the cookie set when the helper opened OndeVai's one-time link `/guest/{token}` (SPEC.md rules 38, 39). Without a live session every call answers 403. Errors use Distill's own shape `{ "error": "..." }`. After the 10 minutes only `send` still works, for 90 seconds, to finish a Send tapped in time.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | /guest | The screen's state: `sessionId`, `status`, `expiresAt`, `returnTo` (OndeVai addresses for each result), `requests` (with `sendStatus` and `reason` after a send), `receipt` with its `lines` (`requestCode`, `unclear`). |
+| POST | /guest/photo | Start the receipt and get a one-time upload link `{ receiptId, upload: { path, token } }`. A new photo replaces the previous one. |
+| POST | /guest/read | Read the photo. Body `{ localDate }`. Counts toward 20 readings a day per helper and 100 for all guests (429 over). Returns `{ status: "ready" \| "failed", reason? }`. |
+| POST | /guest/match | Match the lines to the requests' lists; a line partly for a request is split (rule 31). |
+| PATCH | /guest/receipt | Correct `storeName`, `purchaseDate` (YYYY-MM-DD), `purchaseTime` (HH:MM). |
+| PATCH | /guest/lines/{lineId} | `{ "action": "keep" }` confirms a matched line; `"drop"` takes it off the request. |
+| POST | /guest/send | Send each request's lines to OndeVai (contract 3.2, `source: distill_guest`), one send id for the receipt. `{ sent, unavailable }`. When all are sent the session ends: photo deleted, only sent lines kept 90 days. |
+| POST | /guest/finish | Leave: `{ "result": "cancelled" \| "not_accepted" \| "sent" }`. Deletes what was not sent. Returns `{ returnTo }`, OndeVai's page with `?sessionId=...&result=...`. |
+

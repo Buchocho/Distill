@@ -124,3 +124,39 @@ export function linesStatus(sessions: readonly SessionTimes[], now: Date): Lines
   if (sessions.length === 0) return "none";
   return sessionLive(sessions[0], now) ? "in_progress" : "expired";
 }
+
+/** How long after the 10 minutes a Send tapped in time may still finish (rule 39). */
+export const SEND_GRACE_SECONDS = 90;
+/** How long a guest's sent lines are kept, so OndeVai can look them up (rule 44). */
+export const KEEP_SENT_DAYS = 90;
+
+/** How a guest session ends, as sent back to OndeVai in the return address (contract 4.1). */
+export type GuestResult = "sent" | "expired" | "cancelled" | "not_accepted";
+
+/**
+ * The address the helper returns to in OndeVai, with the session id and how it ended (contract
+ * 4.1): OndeVai's own page plus `?sessionId=gs_...&result=sent`. Only OndeVai addresses are ever
+ * stored as return addresses (checkSessionBody), so this never leads anywhere else.
+ */
+export function resultUrl(returnUrl: string, sessionId: string, result: GuestResult): string {
+  const url = new URL(returnUrl);
+  url.searchParams.set("sessionId", sessionId);
+  url.searchParams.set("result", result);
+  return url.toString();
+}
+
+/**
+ * Whether a guest may still act now (rule 39): within the 10 minutes, or for a Send, up to 90
+ * seconds after, so a Send tapped just before the end still completes.
+ */
+export function guestMayAct(expiresAt: Date | null, now: Date, sending = false): boolean {
+  if (!expiresAt) return false;
+  return now.getTime() < expiresAt.getTime() + (sending ? SEND_GRACE_SECONDS * 1000 : 0);
+}
+
+/** Minutes and seconds left, for the timer on the guest screen, never below zero. */
+export function timeLeft(expiresAt: Date, now: Date): { minutes: number; seconds: number; warn: boolean } {
+  const total = Math.max(0, Math.ceil((expiresAt.getTime() - now.getTime()) / 1000));
+  // The screen warns when 5 minutes or less are left (rule 39).
+  return { minutes: Math.floor(total / 60), seconds: total % 60, warn: total <= 5 * 60 };
+}
