@@ -176,7 +176,7 @@ Each step works end to end, with tests, before the next starts. A step is done o
 | A3-5 | Matcher: model pairs lines with list items, code counts (31) | 13 Dec | Built 10 Dec, unit tested on OndeVai's demo lists; model pairing to check live with a real receipt |
 | A3-6 | Shared contract example JSON files, agreed with OndeVai | 13 Dec | Dropped 11 Dec by Maduabuchi: tested against OndeVai on the live app instead. The send body was checked against the contract's 3.2 example in unit tests |
 | A3-7 | Connect OndeVai (27 to 29) | 14 Dec | Done. Checked by hand on the live app 11 Dec with OndeVai's demo account: connect, cancel and disconnect from Distill work. A disconnect made in OndeVai shows in Distill only on its next call (raised with OndeVai) |
-| A3-8 | Use case 1 end to end (30 to 37) | 15 Dec | Built 11 Dec; checked on a scratch database with a fake OndeVai. To check live: needs OndeVai's 3.2 endpoint and a request Pedro accepted before the receipt's purchase time |
+| A3-8 | Use case 1 end to end (30 to 37) | 15 Dec | Done. Checked by hand on the live app 12 Dec with OndeVai: a receipt all for Pedro's request sent and followed through bought, delivered and repaid; a mixed receipt sent one line to Pedro while the household's lines kept their categories and stayed in Categories and Balance, without Pedro's line. Not yet checked live: splitting a counted line for a request, an unsure match, a refusal with Move to household |
 | A3-9 | Distill endpoints: GET /requests/{code}/lines, POST /guest-sessions | 15 Dec | Not started |
 | A3-10 | Guest screen (38 to 45) | 16 Dec | Not started |
 | A3-11 | Contract, integration and end to end tests on the live apps, including OndeVai down | 17 Dec | Not started |

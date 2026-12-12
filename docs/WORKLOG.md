@@ -579,3 +579,14 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
 - Not checked: the screens were not seen in a browser (Playwright's browser cannot be downloaded here); the model's pairing on a real receipt; anything against the real OndeVai.
 - Open: OndeVai's 3.2 endpoint must be live (asked of Simeon); a request Pedro accepted before the test receipt's purchase time; a real receipt with a counted line such as "2 X".
 
+## 2026-12-12: step A3-8 checked by hand on live; status text contrast
+
+- Goal: check use case 1 against the real OndeVai, and fix what the check showed.
+- Prompts: "I'm testing A3-8" (screenshots); "1, 2 and 3 all passed".
+- Checked by hand on the live app with OndeVai and Pedro's demo account (date and time corrected on the review screen to after the request was accepted):
+  - A receipt from Continente Vila Nova de Gaia, all three lines for Pedro's request (3,40 €, including a weighed banana), was sent; the saved receipt showed Sent to OndeVai, then Bought, Delivered and Repaid as the request moved on in OndeVai.
+  - A mixed receipt (5,81 €): one line matched to Pedro (Pifocas, 0,89 €), three household lines kept their categories; the sum check counted all four. After saving, the household lines were in the item list, Categories and Balance, and Pedro's line only in the OndeVai block.
+- Changed: the "Sent to OndeVai" status was dark green on the dark card (2.6:1, below WCAG AA). New colour `--color-green-on-dark` (8.8:1) in `src/app/globals.css`, used in `OndevaiBlock.tsx`. SPEC marks A3-8 done.
+- Verified: type check and lint clean; the new colour is in the built stylesheet.
+- Not checked live: splitting a counted line for a request, an unsure match, a refusal with Move to household. "ASAS FRANGO ASSADAS KG" showed no weight: Maduabuchi confirmed the receipt prints it as one packaged item with no weight, so the reading was right.
+
