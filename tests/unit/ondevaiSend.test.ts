@@ -121,6 +121,7 @@ describe("refusals", () => {
     expect(refusalOutcome("request_not_found")).toBe("cancelled");
     expect(refusalOutcome("not_connected")).toBe("waiting");
     expect(refusalOutcome("not_found")).toBe("waiting");
+    expect(refusalOutcome("invalid_key")).toBe("waiting");
     expect(refusalOutcome("purchased_before_acceptance")).toBe("not_accepted");
     expect(refusalOutcome(null)).toBe("not_accepted");
   });
@@ -130,5 +131,8 @@ describe("refusals", () => {
     expect(refusalMessage("not_accepted", "purchased_before_acceptance", "Joana", null, null)).toContain("before you accepted Joana's request");
     expect(refusalMessage("not_accepted", "brand_rule_broken", "Joana", null, "OndeVai says no.")).toBe("OndeVai says no.");
     expect(refusalMessage("waiting", "not_connected", "Joana", null, null)).toContain("Reconnect OndeVai");
+    expect(refusalMessage("waiting", "unavailable", "Joana", null, null)).toBe("OndeVai did not answer. Tap Send again in a minute.");
+    // A guest's date or time refusal waits for a correction, and keeps its own reason.
+    expect(refusalMessage("waiting", "purchased_before_acceptance", "Joana", null, null)).toContain("before you accepted Joana's request");
   });
 });

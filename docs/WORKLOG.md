@@ -626,3 +626,15 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
 - Not checked: in a browser, and against the real OndeVai.
 - Open: contract draft 0.6 from Simeon, to replace `docs/API_CONTRACT.md` (0.5); his Upload receipt calling POST /guest-sessions; step A3-11.
 
+## 2026-12-13: Assignment 3, step A3-11: tests, including OndeVai down
+
+- Goal: test both use cases with OndeVai answering every way it can, including asleep and down, and record what has been checked on the live apps.
+- Prompts: "Commence on A3-11".
+- Changed:
+  - New integration tests: `tests/integration/useCase1.test.ts` (9 tests) and `useCase2.test.ts` (6 tests), with `fakes.ts`, `setup.ts`, `serverOnly.ts`, `vitest.integration.config.ts` and `npm run test:integration`. They run the real services and partner routes against a scratch database (`TEST_DATABASE_URL`) with fake OndeVai, Gemini and storage; skipped without a database. No new dependency.
+  - Two bugs found and fixed in `src/domain/ondevaiSend.ts`: a 401 invalid_key from OndeVai marked lines "Not accepted" for good (now Waiting to send, Send again offered); a send waiting because OndeVai did not answer said "OndeVai did not accept these lines" (now "OndeVai did not answer. Tap Send again in a minute."), while a guest's date or time refusal keeps its own reason. Unit tests extended.
+  - New `docs/A3_LIVE_CHECKS.md`. CLAUDE.md lists the integration test command. SPEC A3-11, BUSINESS_RULES rule 34, CODE_MAP.
+- Verified: type check and lint clean; unit tests 209 passed; integration tests 15 passed against a fresh database built from migrations 0000 to 0019; without a database the 15 are skipped.
+- Not checked: the Playwright page tests (the browser cannot be downloaded here); use case 2 through OndeVai's Upload receipt.
+- Open: OndeVai's Upload receipt; contract draft 0.6 file; the live checks listed in docs/A3_LIVE_CHECKS.md.
+

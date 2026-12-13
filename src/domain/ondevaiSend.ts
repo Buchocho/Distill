@@ -169,7 +169,8 @@ export type SendOutcome = "sent" | "waiting" | "not_accepted" | "cancelled";
 export function refusalOutcome(code: string | null): SendOutcome {
   // Not connected waits for Reconnect. An unknown path or method means OndeVai's endpoint is not
   // there yet (contract section 1), which is not a verdict on the receipt: wait and send again.
-  if (code === "not_connected" || code === "not_found" || code === "method_not_allowed") return "waiting";
+  // A wrong partner key is a fault on Distill's side, not a verdict on the receipt either.
+  if (code === "not_connected" || code === "not_found" || code === "method_not_allowed" || code === "invalid_key") return "waiting";
   if (code === "request_not_accepted" || code === "request_not_found") return "cancelled";
   return "not_accepted";
 }
@@ -188,5 +189,7 @@ export function refusalMessage(outcome: SendOutcome, code: string | null, name: 
   if (code === "purchased_before_acceptance") return `This receipt is from before you accepted ${who}'s request, so OndeVai did not accept it.`;
   if (code === "purchase_time_missing") return "The receipt has no date or time, so OndeVai did not accept it.";
   if (code === "already_matched") return `${who}'s request already has a receipt on OndeVai.`;
+  // Waiting for any other reason: OndeVai asleep, down, or not reachable yet. Nothing was refused.
+  if (outcome === "waiting") return "OndeVai did not answer. Tap Send again in a minute.";
   return ondevaiMessage?.trim() || "OndeVai did not accept these lines.";
 }
