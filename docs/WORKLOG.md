@@ -617,3 +617,12 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
 - Not checked: the screen in a browser; a real Gemini reading and OndeVai through a guest link.
 - Open: OndeVai to call POST /guest-sessions from "Upload receipt" and redirect to the link; then a live test end to end.
 
+## 2026-12-13: Group screen notices a disconnect made in OndeVai
+
+- Goal: the Group screen kept saying "Connected" after a user disconnected on OndeVai's side (found by Maduabuchi on 11 Dec). Simeon agreed to option (a): Distill checks when the Group screen opens; no contract change.
+- Prompts: Simeon's reply (3.2 live for contract 0.5, option (a) agreed, Z timestamps fine, draft 0.6 adds the 10 request limit); "Yes, you may proceed".
+- Changed: `checkConnection` in `src/server/services/ondevai.ts` (asks for the accepted requests; 403 not_connected forgets the connection; OndeVai asleep keeps it); `GET /api/v1/me/ondevai?check=1`; `OndevaiSection.tsx` runs the check in the background when connected and switches to Connect OndeVai with a notice; Disconnect from Distill clears the section at once. BUSINESS_RULES rule 29, SPEC A3-7 note, CODE_MAP, API.md.
+- Verified: type check and lint clean; unit tests 209 passed. A script outside the repository ran `checkConnection` against the scratch database with a fake OndeVai: nothing asked when not connected; kept when OndeVai answers; kept when OndeVai is asleep; forgotten on 403 not_connected.
+- Not checked: in a browser, and against the real OndeVai.
+- Open: contract draft 0.6 from Simeon, to replace `docs/API_CONTRACT.md` (0.5); his Upload receipt calling POST /guest-sessions; step A3-11.
+

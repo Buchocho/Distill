@@ -9,7 +9,7 @@ Authentication: the browser session cookie, or `Authorization: Bearer <Supabase 
 | GET | /health | App and database status. No sign in needed. |
 | GET | /me | The signed in user (with the name they are shown as) and their groups. |
 | PATCH | /me | Change the name the user is shown as in every group. Body `{ "displayName": "Butch" }`, 1 to 30 characters. |
-| GET | /me/ondevai | The user's OndeVai connection: `{ "connection": { "ondevaiEmail", "firstName", "connectedAt" } }`, or `{ "connection": null }` (SPEC.md rule 27). |
+| GET | /me/ondevai | The user's OndeVai connection: `{ "connection": { "ondevaiEmail", "firstName", "connectedAt" } }`, or `{ "connection": null }` (SPEC.md rule 27). With `?check=1` OndeVai is asked first: `{ "connection", "checked", "disconnected" }`; a disconnect made in OndeVai is forgotten (rule 29). |
 | POST | /me/ondevai | Exchange a one-time code from OndeVai's connect page for the connection. Body `{ "code" }`. Replaces any older connection (rule 28). 400 when the code is unknown, used or expired; 503 when OndeVai does not answer. The Group screen uses `/connect/ondevai/start` and `/connect/ondevai/callback` instead, which also check the state. |
 | DELETE | /me/ondevai | Disconnect on both sides: OndeVai first, then Distill (rule 29). Harmless when not connected. 503 when OndeVai does not answer; the connection is then kept. |
 | GET | /groups | The user's groups. |

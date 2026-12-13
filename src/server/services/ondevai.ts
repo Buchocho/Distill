@@ -34,6 +34,32 @@ export async function getConnection(userId: string): Promise<ConnectionView | nu
 }
 
 /**
+ * Asks OndeVai whether the user's connection still stands, and forgets it when it does not (SPEC.md
+ * rule 29, agreed with OndeVai on 13 Dec 2026 as option (a)). A user can disconnect on OndeVai's
+ * side, and OndeVai does not tell Distill; the contract's signal is 403 not_connected on Distill's
+ * next call. So when the Group screen opens, the screen calls this in the background: it asks for
+ * the user's accepted requests (contract 3.1), the lightest call that says "not connected".
+ *
+ * Returns the connection as it now stands and whether OndeVai answered. OndeVai asleep or any other
+ * failure leaves the connection as it was ("checked: false"): only a clear "not connected" removes it.
+ */
+export async function checkConnection(userId: string): Promise<{ connection: ConnectionView | null; checked: boolean; disconnected: boolean }> {
+  const connection = await getConnection(userId);
+  if (!connection) return { connection: null, checked: false, disconnected: false };
+  try {
+    await callOndevai("GET", "/helpers/me/requests?status=accepted", { actingUser: connection.ondevaiEmail });
+    return { connection, checked: true, disconnected: false };
+  } catch (error) {
+    if (error instanceof OndevaiRefusedError && error.code === "not_connected") {
+      await db.delete(ondevaiConnections).where(eq(ondevaiConnections.userId, userId));
+      return { connection: null, checked: true, disconnected: true };
+    }
+    if (!(error instanceof OndevaiUnavailableError)) console.error("OndeVai connection check failed", error);
+    return { connection, checked: false, disconnected: false };
+  }
+}
+
+/**
  * Exchanges the one-time code OndeVai returned for a connection and stores it (SPEC.md rules 27
  * and 28, contract POST /connections/exchange).
  *
