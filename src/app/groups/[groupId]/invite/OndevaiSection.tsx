@@ -8,22 +8,45 @@
  * with Disconnect, which asks once before removing the connection on both sides. After a connect
  * attempt the outcome is shown at the top of the section (connected, cancelled, expired, OndeVai
  * asleep). The connection belongs to the person, so it is the same in every group they belong to.
+ * When connected, the section asks OndeVai in the background whether the connection still stands,
+ * so a disconnect made in OndeVai shows here without waiting for the next scan (rule 29, option (a)
+ * agreed with OndeVai on 13 Dec 2026). The page never waits for that answer.
  */
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 /**
  * `email` is the connected OndeVai email, or null. `notice` is the sentence for the last connect
  * attempt, and `noticeGood` whether it went well (green) or not (red).
  */
-export function OndevaiSection({ groupId, email, notice, noticeGood }: {
+export function OndevaiSection({ groupId, email: initialEmail, notice: initialNotice, noticeGood: initialGood }: {
   groupId: string;
   email: string | null;
   notice: string | null;
   noticeGood: boolean;
 }) {
   const router = useRouter();
+  const [email, setEmail] = useState(initialEmail);
+  const [notice, setNotice] = useState(initialNotice);
+  const [noticeGood, setNoticeGood] = useState(initialGood);
+
+  // In the background: is the connection still there on OndeVai's side? Only a clear "no" changes
+  // the section; OndeVai asleep or offline leaves it as it is.
+  useEffect(() => {
+    if (!initialEmail) return;
+    let live = true;
+    void fetch("/api/v1/me/ondevai?check=1")
+      .then(async (res) => (res.ok ? ((await res.json()) as { disconnected?: boolean }) : null))
+      .then((body) => {
+        if (!live || !body?.disconnected) return;
+        setEmail(null);
+        setNotice("Your OndeVai account was disconnected on OndeVai. Connect it again to use OndeVai with your receipts.");
+        setNoticeGood(false);
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [initialEmail]);
   const [opening, setOpening] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -40,6 +63,8 @@ export function OndevaiSection({ groupId, email, notice, noticeGood }: {
       return setError(b.error ?? "That did not work. Try again.");
     }
     setConfirming(false);
+    setEmail(null);
+    setNotice(null);
     router.replace(`/groups/${groupId}/invite`);
     router.refresh();
   }
