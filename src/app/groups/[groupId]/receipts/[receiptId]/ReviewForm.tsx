@@ -598,7 +598,7 @@ export function ReviewForm(props: {
               )}
               {r.discountCents !== null && (
                 <span className="self-end text-[13px] font-semibold text-sand">
-                  Discount {formatMoney(r.discountCents, props.currency)} (already in the price)
+                  Saved {formatMoney(r.discountCents, props.currency)} (the price shown is what was paid)
                 </span>
               )}
               {r.choice === NEW && (

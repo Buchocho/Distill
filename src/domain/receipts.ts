@@ -4,7 +4,8 @@
  * What it holds: the check on Gemini's answer (parseReading), the "items add up to the total"
  * check shown on the review screen (sumCheck), the block on saving a receipt that does not add
  * up (sumBlock), how a category name from the reading is matched to the group's list
- * (matchCategory), and the check on a receipt before it is saved
+ * (matchCategory), putting back a loyalty saving the reading took off a price by mistake
+ * (restoreUnpaidDiscounts), and the check on a receipt before it is saved
  * (validateReview), the looser check on corrections kept while it is still in review
  * (validateCorrections), and duplicate checking (receiptNumberKey, findDuplicate).
  *
@@ -185,19 +186,56 @@ export function parseReading(raw: unknown): Reading {
   if (items.every((i) => i.flag === "missing")) throw new Error("Reading has no items");
   const date = cleanText(r.date, 10);
   const time = cleanText(r.time, 5);
+  const totalCents = cleanAmount(r.total);
+  // Tax already in the prices is not an item (rule 6a).
+  const taxed = reconcileTax(items, totalCents, cleanAmount(r.subtotal), cleanAmount(r.tax_total), r.tax_included === true);
   return {
     storeName: cleanText(r.store, 60),
     receiptNumber: cleanText(r.receipt_number, 60),
     purchaseDate: date && isIsoDate(date) ? date : null,
-    totalCents: cleanAmount(r.total),
+    totalCents,
     purchaseTime: time && isClockTime(time) ? time : null,
     totalUnclear: r.total_unclear === true,
     dateUnclear: r.date_unclear === true,
     // A time that is missing counts as unsure, so the review screen asks to check it (rules 6d, 8a).
     timeUnclear: r.time_unclear === true || !(time && isClockTime(time)),
-    // Tax already in the prices is not an item (rule 6a).
-    ...reconcileTax(items, cleanAmount(r.total), cleanAmount(r.subtotal), cleanAmount(r.tax_total), r.tax_included === true),
+    // A saving taken off a price by mistake is put back when the sums prove it (rule 6, 19 Dec 2026).
+    items: restoreUnpaidDiscounts(taxed.items, totalCents),
+    taxIncludedCents: taxed.taxIncludedCents,
   };
+}
+
+/**
+ * Puts back a saving that the reading took off an item's price by mistake (SPEC.md rule 6, added
+ * 19 Dec 2026).
+ *
+ * Why it exists: some savings printed under an item are never taken off what was paid. Continente's
+ * "Poupança" goes onto the loyalty card: the beer line shows 2 X 0,79 = 1,58, the next line shows
+ * POUPANCA 0,40, and the printed total still counts 1,58. Gemini sometimes reads the 0,40 as money
+ * off and returns the beer at 1,18, so the items come to 0,40 less than the total and the receipt
+ * cannot be saved (rule 8). Found by a tester on 19 Dec 2026: the same receipt read wrongly from
+ * one photo and correctly from another.
+ *
+ * The receipt's own sums decide, as in reconcileTax. Only when every price was read clearly and the
+ * items fall short of the printed total by exactly the item discounts (all of them together, or the
+ * discount of exactly one item) are those discounts added back to the prices. The discount stays
+ * recorded for information. In every other case the items come back unchanged and the sum check
+ * shows the difference for the person to fix.
+ */
+export function restoreUnpaidDiscounts(items: ReadItem[], totalCents: number | null): ReadItem[] {
+  if (totalCents === null || items.some((i) => i.flag !== null)) return items;
+  const shortBy = totalCents - items.reduce((n, i) => n + i.priceCents, 0);
+  if (shortBy <= 0) return items;
+  const discounted = items.filter((i) => i.discountCents !== null);
+  const allDiscounts = discounted.reduce((n, i) => n + (i.discountCents ?? 0), 0);
+  if (allDiscounts === shortBy) {
+    return items.map((i) => (i.discountCents === null ? i : { ...i, priceCents: i.priceCents + i.discountCents }));
+  }
+  // One item's discount explains the gap. Two items with that same discount would make it a guess,
+  // so nothing is changed then.
+  const matches = discounted.filter((i) => i.discountCents === shortBy);
+  if (matches.length !== 1) return items;
+  return items.map((i) => (i === matches[0] ? { ...i, priceCents: i.priceCents + shortBy } : i));
 }
 
 /** True for a line that is tax, by its category or its name. */
