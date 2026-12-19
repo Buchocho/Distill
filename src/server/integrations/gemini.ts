@@ -11,7 +11,8 @@
  * (architecture rule 7). Tests never call this; they use the sample answers in tests/fixtures.
  *
  * Business rules: SPEC.md rules 6 (what is read; an item's discount is attached to it and its
- * price is what was paid; tax lines are items only when tax is added on top, rule 6a), 6c (quantity,
+ * price is what was paid; a loyalty saving such as Continente's Poupança is never taken off the price,
+ * added 19 Dec 2026; tax lines are items only when tax is added on top, rule 6a), 6c (quantity,
  * unit, unit price and brand per line), 6d (purchase time), the store's own branch name, sent to
  * OndeVai as printed for the requester to check (rule 32a, contract 3.2), 8a (never make up a number: unsure values are
  * flagged and unreadable prices left empty, added 10 Nov 2026) and 7 (category at product type level, from the
@@ -117,6 +118,12 @@ function instructions(categoryNames: readonly string[], today: string): string {
     "- the item line shows the full price and a discount line takes money off",
     "  (for example Snack Twix 1.45 then Discount -0.37): price 1.08, discount 0.37.",
     "Check which way the receipt works: the item prices must add up to the final total.",
+    "Loyalty savings are not money off. Continente prints POUPANCA (Poupança) under an item, and",
+    "other shops print card savings or cashback the same way. That amount is put on the shop's",
+    "loyalty card; it is not taken off what was paid. Keep the item price exactly as printed in the",
+    "price column and give the saving as discount. For example CERV 2 X 0,79 = 1,58 then",
+    "POUPANCA 0,40: price 1.58, discount 0.40. A line such as Total de descontos e poupancas is a",
+    "summary: not an item and not money off.",
     "A discount on the whole receipt that belongs to no item (a voucher, a coupon on the total)",
     "is its own item with a negative price.",
     "Tax: first work out how this receipt charges it.",

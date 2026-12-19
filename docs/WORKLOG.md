@@ -638,3 +638,16 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
 - Not checked: the Playwright page tests (the browser cannot be downloaded here); use case 2 through OndeVai's Upload receipt.
 - Open: OndeVai's Upload receipt; contract draft 0.6 file; the live checks listed in docs/A3_LIVE_CHECKS.md.
 
+
+## 2026-12-19: Continente poupança read as money off
+
+- Problem: a tester scanned a Continente receipt and got "items are 0,40 less than the total". The beer line was 2 X 0,79 = 1,58 with POUPANCA 0,40 under it; the reading returned the beer at 1,18. Another photo of the same receipt read correctly.
+- Cause: Poupança is credited to the Cartão Continente, not taken off what was paid (the VAT table and the card payment both come to 22,51). The Gemini instructions only described discounts already in the price or taking money off, and the poupança line has no minus sign, so the model could read it either way depending on the photo.
+- Prompts: "Investigate", "Open, do your thing", "deploy", after agreeing that only the price column counts and the poupança is shown as a saving.
+- Changed:
+  - `src/server/integrations/gemini.ts`: instructions say loyalty savings are not money off, with the poupança example.
+  - `src/domain/receipts.ts`: new `restoreUnpaidDiscounts`, called by `parseReading`. When every price is clear and the items fall short of the total by exactly the item discounts (all of them, or one item's), the prices are put back. Guards against the model still getting it wrong.
+  - Review and saved receipt screens: the discount note reads "Saved 0,40 € (the price shown is what was paid)", true for both kinds of saving.
+  - SPEC.md rule 6, docs/BUSINESS_RULES.md, docs/CODE_MAP.md.
+- Verified: type check and lint clean; unit tests 214 passed (5 new). Not yet verified: a fresh reading of the tester's photo on the live app.
+- Known limit: a receipt short by an unrelated amount that happens to equal one item's discount would also be corrected; every price must be clear for this, and the person still sees each price before saving.

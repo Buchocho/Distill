@@ -4,7 +4,7 @@ import continente from "../fixtures/reading-continente.json";
 import usReceipt from "../fixtures/reading-us-tax-discount.json";
 import gaia from "../fixtures/reading-continente-gaia.json";
 import { parseAmount } from "@/domain/money";
-import { findDuplicate, isClockTime, matchCategory, parseQuantity, parseReading, receiptNumberKey, receiptStatus, readingBlockedBy, unfinishedRow, reconcileTax, shownStatus, spreadTax, storeKey, suggestPrice, sumBlock, sumCheck, validateCorrections, validateReview } from "@/domain/receipts";
+import { type ReadItem, findDuplicate, isClockTime, matchCategory, parseQuantity, parseReading, restoreUnpaidDiscounts, receiptNumberKey, receiptStatus, readingBlockedBy, unfinishedRow, reconcileTax, shownStatus, spreadTax, storeKey, suggestPrice, sumBlock, sumCheck, validateCorrections, validateReview } from "@/domain/receipts";
 
 describe("parseAmount", () => {
   it("reads both decimal styles", () => {
@@ -59,6 +59,19 @@ describe("parseReading", () => {
     expect(r.items[3].priceCents).toBe(-200);
     expect(r.items[4]).toMatchObject({ name: "Sales tax", priceCents: 190, discountCents: null, category: "Tax", flag: null });
     expect(sumCheck(r.items.map((i) => i.priceCents), r.totalCents)).toEqual({ itemsCents: 1837, differenceCents: 0 });
+  });
+  it("puts back a Continente poupança that the reading took off the price (rule 6, 19 Dec 2026)", () => {
+    const r = parseReading({
+      store: "Continente",
+      total: "4.36",
+      items: [
+        { name: "SARDINHA EM TOMATE", price: "2.38" },
+        { name: "CERV.C/ALC.SUPER BOCK", price: "1.18", discount: "0.40", quantity: "2", unit_price: "0.79" },
+        { name: "NECTAR COMPAL", price: "0.40" },
+      ],
+    });
+    expect(r.items[1]).toMatchObject({ priceCents: 158, discountCents: 40, quantity: "2", unitPriceCents: 79 });
+    expect(sumCheck(r.items.map((i) => i.priceCents), r.totalCents).differenceCents).toBe(0);
   });
   it("throws when there is nothing usable, so the receipt can be retried", () => {
     expect(() => parseReading(null)).toThrow();
@@ -402,5 +415,33 @@ describe("quantity, unit, unit price, brand and time (rules 6c, 6d)", () => {
     expect(isClockTime("00:00")).toBe(true);
     expect(isClockTime("24:00")).toBe(false);
     expect(isClockTime("8:05")).toBe(false);
+  });
+});
+
+describe("restoreUnpaidDiscounts (rule 6, loyalty savings)", () => {
+  const line = (name: string, priceCents: number, discountCents: number | null = null): ReadItem => ({
+    name, priceCents, discountCents, category: null, flag: null, quantity: "1", unit: "each", unitPriceCents: null, brand: null,
+  });
+  it("adds back every discount when together they are exactly the gap", () => {
+    const out = restoreUnpaidDiscounts([line("Beer", 118, 40), line("Chips", 90, 10), line("Bread", 100)], 358);
+    expect(out.map((i) => i.priceCents)).toEqual([158, 100, 100]);
+    expect(out[0].discountCents).toBe(40);
+  });
+  it("adds back the one discount that is exactly the gap, leaving a real discount alone", () => {
+    const out = restoreUnpaidDiscounts([line("Beer", 118, 40), line("Twix", 108, 37)], 266);
+    expect(out.map((i) => i.priceCents)).toEqual([158, 108]);
+  });
+  it("changes nothing when the receipt already adds up", () => {
+    const items = [line("Beer", 158, 40), line("Bread", 100)];
+    expect(restoreUnpaidDiscounts(items, 258)).toBe(items);
+  });
+  it("changes nothing when the gap is not a discount, a price is unsure, the total is missing, or two items could explain it", () => {
+    const items = [line("Beer", 118, 40), line("Bread", 100)];
+    expect(restoreUnpaidDiscounts(items, 300)).toBe(items);
+    expect(restoreUnpaidDiscounts(items, null)).toBe(items);
+    const unsure = [{ ...line("Beer", 118, 40), flag: "unclear" as const }, line("Bread", 100)];
+    expect(restoreUnpaidDiscounts(unsure, 258)).toBe(unsure);
+    const twoAlike = [line("Beer", 118, 40), line("Cola", 80, 40), line("Chips", 50, 10)];
+    expect(restoreUnpaidDiscounts(twoAlike, 288)).toBe(twoAlike);
   });
 });

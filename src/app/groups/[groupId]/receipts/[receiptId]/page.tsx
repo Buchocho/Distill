@@ -127,7 +127,7 @@ export default async function ReviewReceipt({ params }: { params: Promise<{ grou
                       <span className="flex h-11 shrink-0 items-center text-[23px] font-extrabold tabular-nums">{formatMoney(item.priceCents, currency)}</span>
                     </div>
                     {item.discountCents !== null && (
-                      <span className="self-end text-[13px] font-semibold text-sand">Discount {formatMoney(item.discountCents, currency)} (already in the price)</span>
+                      <span className="self-end text-[13px] font-semibold text-sand">Saved {formatMoney(item.discountCents, currency)} (the price shown is what was paid)</span>
                     )}
                     {item.taxShareCents > 0 && (
                       <span className="self-end text-[13px] font-semibold text-sand">Includes {formatMoney(item.taxShareCents, currency)} tax</span>
