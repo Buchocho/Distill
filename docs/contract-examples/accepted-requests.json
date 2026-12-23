@@ -1,0 +1,78 @@
+{
+  "requests": [
+    {
+      "code": "JNA2P7EF",
+      "status": "accepted",
+      "requesterFirstName": "Joana",
+      "acceptedAt": "2026-12-12T17:05:00+00:00",
+      "deadline": "2026-12-12T20:00:00+00:00",
+      "allowedStores": [
+        {
+          "id": 7,
+          "name": "Continente Bom Dia Foz"
+        }
+      ],
+      "items": [
+        {
+          "itemId": 101,
+          "position": 1,
+          "product": "Leite meio-gordo",
+          "brand": null,
+          "rule": "other_brand_ok",
+          "quantity": 2
+        },
+        {
+          "itemId": 102,
+          "position": 2,
+          "product": "Café",
+          "brand": "Delta",
+          "rule": "only_this_brand",
+          "quantity": 1
+        },
+        {
+          "itemId": 103,
+          "position": 3,
+          "product": "Ovos",
+          "brand": "Continente",
+          "rule": "other_brand_ok",
+          "quantity": 1
+        }
+      ]
+    },
+    {
+      "code": "PDR7K4MW",
+      "status": "accepted",
+      "requesterFirstName": "Pedro",
+      "acceptedAt": "2026-12-12T17:20:00+00:00",
+      "deadline": "2026-12-13T12:00:00+00:00",
+      "allowedStores": [
+        {
+          "id": 7,
+          "name": "Continente Bom Dia Foz"
+        },
+        {
+          "id": 5,
+          "name": "Continente Antas"
+        }
+      ],
+      "items": [
+        {
+          "itemId": 104,
+          "position": 1,
+          "product": "Bananas",
+          "brand": null,
+          "rule": "other_brand_ok",
+          "quantity": 1
+        },
+        {
+          "itemId": 105,
+          "position": 2,
+          "product": "Pão de forma",
+          "brand": "Bimbo",
+          "rule": "other_brand_ok",
+          "quantity": 1
+        }
+      ]
+    }
+  ]
+}

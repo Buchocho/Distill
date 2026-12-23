@@ -3,7 +3,7 @@
 Author: Maduabuchi Ogugua Dibiaezue
 Course: Information Systems Architecture, Assignment 2 (MVP), due 23 Nov 2026 at 08:00 (moved from 15 Nov) Assignment 3 (integration with OndeVai): presentation 18 Dec 2026, report due 23 Dec 2026, built from the approved feature spec `docs/features/ondevai-integration.md`.
 Source: the approved Assignment 1 specification (Distill, 14 slides), plus the changes listed in section 7.
-Status: living document. First written 25 Oct 2026; last updated 19 Dec 2026. Rules added or changed after the approved specification carry the date they were decided.
+Status: living document. First written 25 Oct 2026; last updated 23 Dec 2026. Rules added or changed after the approved specification carry the date they were decided.
 
 ## 1. Product in one paragraph
 
@@ -173,13 +173,13 @@ Each step works end to end, with tests, before the next starts. A step is done o
 | A3-2 | Data model: quantity, unit, unit price, brand, split origin and OndeVai assignment on items; purchase time; connections, sends, guest sessions, guest receipts | 11 Dec | Done 10 Dec (migration 0018) |
 | A3-3 | Reading returns quantity, unit, unit price, brand and purchase time (6c, 6d) | 11 Dec | Done 10 Dec; checked by hand on the live app 10 Dec (real receipt read as CONTINENTE V NV GAIA); store check dropped by agreement with OndeVai (rule 32a) |
 | A3-4 | Review: quantity on each line and Split (8c); visible date and time fields (6d) | 12 Dec | Done 10 Dec; checked by hand on the live app |
-| A3-5 | Matcher: model pairs lines with list items, code counts (31) | 13 Dec | Built 10 Dec, unit tested on OndeVai's demo lists; model pairing to check live with a real receipt |
-| A3-6 | Shared contract example JSON files, agreed with OndeVai | 13 Dec | Dropped 11 Dec by Maduabuchi: tested against OndeVai on the live app instead. The send body was checked against the contract's 3.2 example in unit tests |
-| A3-7 | Connect OndeVai (27 to 29) | 14 Dec | Done. Checked by hand on the live app 11 Dec with OndeVai's demo account: connect, cancel and disconnect from Distill work. A disconnect made in OndeVai now shows on the Group screen when it opens (13 Dec, agreed with OndeVai) |
-| A3-8 | Use case 1 end to end (30 to 37) | 15 Dec | Done. Checked by hand on the live app 12 Dec with OndeVai: a receipt all for Pedro's request sent and followed through bought, delivered and repaid; a mixed receipt sent one line to Pedro while the household's lines kept their categories and stayed in Categories and Balance, without Pedro's line. Not yet checked live: splitting a counted line for a request, an unsure match, a refusal with Move to household |
+| A3-5 | Matcher: model pairs lines with list items, code counts (31) | 13 Dec | Built 10 Dec, unit tested on OndeVai's demo lists; model pairing checked live with real receipts 12 and 15 Dec |
+| A3-6 | Shared contract example JSON files, agreed with OndeVai | 13 Dec | Dropped 11 Dec by Maduabuchi: tested against OndeVai on the live app instead. The send body was checked against the contract's 3.2 example in unit tests. OndeVai's files were copied to `docs/contract-examples` on 23 Dec for reference |
+| A3-7 | Connect OndeVai (27 to 29) | 14 Dec | Done. Checked by hand on the live app 11 Dec with OndeVai's demo account: connect, cancel and disconnect from Distill work. A disconnect made in OndeVai now shows on the Group screen when it opens (13 Dec, agreed with OndeVai). Open: connecting a second OndeVai account without disconnecting first (rule 28), the one failed test of 15 Dec |
+| A3-8 | Use case 1 end to end (30 to 37) | 15 Dec | Done. Checked by hand on the live app 12 Dec with OndeVai: a receipt all for Pedro's request sent and followed through bought, delivered and repaid; a mixed receipt sent one line to Pedro while the household's lines kept their categories and stayed in Categories and Balance, without Pedro's line. The remaining cases were part of the joint test with OndeVai on the live apps 15 Dec (`docs/A3_LIVE_CHECKS.md`) |
 | A3-9 | Distill endpoints: GET /requests/{code}/lines, POST /guest-sessions | 15 Dec | Built 12 Dec; checked on a scratch database. Needs DISTILL_INBOUND_KEY on Vercel and the key sent to OndeVai. The link leads to the guest screen of step A3-10 |
-| A3-10 | Guest screen (38 to 45) | 16 Dec | Built 12 Dec; checked on a scratch database with fake Gemini, storage and OndeVai. To check live once OndeVai calls POST /guest-sessions |
-| A3-11 | Contract, integration and end to end tests on the live apps, including OndeVai down | 17 Dec | Built 13 Dec: 15 integration tests (both use cases, OndeVai asleep, down, wrong key, refusals, disconnect, time running out) against a scratch database with fakes; live checks recorded in docs/A3_LIVE_CHECKS.md. Shared contract example files dropped with A3-6. Still to check live: use case 2 through OndeVai's Upload receipt |
+| A3-10 | Guest screen (38 to 45) | 16 Dec | Built 12 Dec; checked on a scratch database with fake Gemini, storage and OndeVai. Checked in the joint test with OndeVai on the live apps 15 Dec (`docs/A3_LIVE_CHECKS.md`) |
+| A3-11 | Contract, integration and end to end tests on the live apps, including OndeVai down | 17 Dec | Built 13 Dec: 15 integration tests (both use cases, OndeVai asleep, down, wrong key, refusals, disconnect, time running out) against a scratch database with fakes; live checks recorded in docs/A3_LIVE_CHECKS.md. Joint test 15 Dec: 45 manual tests, 44 passed, 1 failed (rule 28). Distill's tests do not read the shared contract example files (A3-6) |
 
 ## 7. Change from the approved specification
 

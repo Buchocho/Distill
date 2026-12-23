@@ -1,0 +1,47 @@
+{
+  "receiptReference": "rcp_3f2a9c1e5b7d4e8a",
+  "sendId": "snd_5b7d4e8a",
+  "source": "distill_member",
+  "storeNameAsPrinted": "CONTINENTE BOM DIA FOZ",
+  "purchaseDate": "2026-12-12",
+  "purchaseTime": "18:42",
+  "receiptTotalCents": 4732,
+  "items": [
+    {
+      "itemId": 101,
+      "outcome": "bought",
+      "lines": [
+        {
+          "lineId": "ln_9c217d4e",
+          "name": "LEITE MG MIMOSA 1L",
+          "brand": "Mimosa",
+          "quantity": 2,
+          "unit": "each",
+          "unitPriceCents": 89,
+          "priceCents": 178
+        }
+      ]
+    },
+    {
+      "itemId": 102,
+      "outcome": "skipped",
+      "lines": []
+    },
+    {
+      "itemId": 103,
+      "outcome": "alternative",
+      "lines": [
+        {
+          "lineId": "ln_4e5f6a8b",
+          "name": "OVOS SOLO M 12UN",
+          "brand": "Solo",
+          "quantity": 1,
+          "unit": "each",
+          "unitPriceCents": 329,
+          "priceCents": 329
+        }
+      ]
+    }
+  ],
+  "totalCents": 507
+}

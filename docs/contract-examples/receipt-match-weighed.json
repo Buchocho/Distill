@@ -1,0 +1,42 @@
+{
+  "receiptReference": "rcp_9e4f0a6b1c7d2e83",
+  "sendId": "snd_1c7d2e83",
+  "source": "distill_member",
+  "storeNameAsPrinted": "CONTINENTE ANTAS",
+  "purchaseDate": "2026-12-12",
+  "purchaseTime": "19:05",
+  "receiptTotalCents": 1864,
+  "items": [
+    {
+      "itemId": 104,
+      "outcome": "bought",
+      "lines": [
+        {
+          "lineId": "ln_3f4a5b6c",
+          "name": "BANANA MADEIRA KG",
+          "brand": null,
+          "quantity": 1.236,
+          "unit": "kg",
+          "unitPriceCents": 129,
+          "priceCents": 159
+        }
+      ]
+    },
+    {
+      "itemId": 105,
+      "outcome": "bought",
+      "lines": [
+        {
+          "lineId": "ln_7d8e9f0a",
+          "name": "PAO FORMA BIMBO 450G",
+          "brand": "Bimbo",
+          "quantity": 1,
+          "unit": "each",
+          "unitPriceCents": 219,
+          "priceCents": 219
+        }
+      ]
+    }
+  ],
+  "totalCents": 378
+}

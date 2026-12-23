@@ -1,0 +1,27 @@
+{
+  "receiptReference": "rcp_8b1d6f3a2c9e4b70",
+  "sendId": "snd_2c9e4b70",
+  "source": "distill_guest",
+  "storeNameAsPrinted": "CONTINENTE MATOSINHOS",
+  "purchaseDate": "2026-12-12",
+  "purchaseTime": "18:31",
+  "receiptTotalCents": 2215,
+  "items": [
+    {
+      "itemId": 210,
+      "outcome": "bought",
+      "lines": [
+        {
+          "lineId": "ln_7a3c5e91",
+          "name": "ARROZ AGULHA CACAROLA 1KG",
+          "brand": "Caçarola",
+          "quantity": 2,
+          "unit": "each",
+          "unitPriceCents": 145,
+          "priceCents": 290
+        }
+      ]
+    }
+  ],
+  "totalCents": 290
+}

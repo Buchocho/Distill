@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "items_incomplete",
+    "message": "Every item of the request must appear exactly once."
+  }
+}

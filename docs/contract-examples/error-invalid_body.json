@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "invalid_body",
+    "message": "The request is missing a field or has a wrong value."
+  }
+}

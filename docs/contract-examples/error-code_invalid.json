@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "code_invalid",
+    "message": "This connect code is unknown, already used or expired. Please connect again."
+  }
+}

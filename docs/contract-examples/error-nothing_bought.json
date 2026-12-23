@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "nothing_bought",
+    "message": "Nothing for this request is on the receipt. Close the request in OndeVai as nothing available."
+  }
+}

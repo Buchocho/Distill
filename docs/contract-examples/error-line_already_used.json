@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "line_already_used",
+    "message": "A receipt line is already assigned to another request."
+  }
+}

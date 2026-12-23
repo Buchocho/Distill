@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "purchased_before_acceptance",
+    "message": "This purchase was made before the request was accepted."
+  }
+}

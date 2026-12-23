@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "partner_limit_reached",
+    "message": "Receipt reading through OndeVai is not available for the rest of today."
+  }
+}

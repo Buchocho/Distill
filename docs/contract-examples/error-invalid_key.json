@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "invalid_key",
+    "message": "The partner key is missing or wrong."
+  }
+}
