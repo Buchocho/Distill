@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "brand_rule_broken",
+    "message": "This item cannot be sent as an alternative: either the requester wants only this brand, or the list names no brand."
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "receiptReference": "rcp_5d2e8f1a7b3c9d40",
+  "sendId": "snd_7b3c9d40",
+  "source": "distill_member",
+  "storeNameAsPrinted": "CONTINENTE BOM DIA FOZ",
+  "purchaseDate": "2026-12-12",
+  "purchaseTime": "18:42",
+  "receiptTotalCents": 3120,
+  "items": [
+    {
+      "itemId": 101,
+      "outcome": "bought",
+      "lines": [
+        {
+          "lineId": "ln_1a2b3c4d",
+          "name": "LEITE MG MIMOSA 1L",
+          "brand": "Mimosa",
+          "quantity": 1,
+          "unit": "each",
+          "unitPriceCents": 89,
+          "priceCents": 89
+        },
+        {
+          "lineId": "ln_5e6f7a8b",
+          "name": "LEITE MG MIMOSA 1L",
+          "brand": "Mimosa",
+          "quantity": 1,
+          "unit": "each",
+          "unitPriceCents": 89,
+          "priceCents": 89
+        }
+      ]
+    },
+    {
+      "itemId": 102,
+      "outcome": "bought",
+      "lines": [
+        {
+          "lineId": "ln_9c0d1e2f",
+          "name": "CAFE DELTA LOTE CHAVENA 250G",
+          "brand": "Delta",
+          "quantity": 1,
+          "unit": "each",
+          "unitPriceCents": 379,
+          "priceCents": 379
+        }
+      ]
+    },
+    {
+      "itemId": 103,
+      "outcome": "skipped",
+      "lines": []
+    }
+  ],
+  "totalCents": 557
+}

@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "not_connected",
+    "message": "This account is not connected to OndeVai. Please reconnect OndeVai."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "reading_limit_reached",
+    "message": "You have used today's 20 receipt readings. Please try again tomorrow."
+  }
+}

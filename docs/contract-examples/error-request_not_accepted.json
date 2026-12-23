@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "request_not_accepted",
+    "message": "This request is no longer waiting for a receipt."
+  }
+}

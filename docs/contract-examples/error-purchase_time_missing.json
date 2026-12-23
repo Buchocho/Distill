@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "purchase_time_missing",
+    "message": "The purchase date or time is missing. Check the receipt."
+  }
+}

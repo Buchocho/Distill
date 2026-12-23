@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "method_not_allowed",
+    "message": "This method is not allowed on this address."
+  }
+}

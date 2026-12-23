@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "already_matched",
+    "message": "This request already has a different receipt."
+  }
+}

@@ -661,4 +661,17 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
   - SPEC.md rule 40 names the limit; docs/CODE_MAP.md, docs/BUSINESS_RULES.md, docs/features/ondevai-integration.md and the comment in `src/server/db/schema.ts` point to 0.6.
 - The only new rule in 0.6 is at most 10 requests per guest session. Distill already refuses more with 400 `invalid_body` (`MAX_SESSION_REQUESTS` in `src/domain/guest.ts`, step A3-9), so no behaviour changed. OndeVai sends the request of the task page and the 9 most recently accepted.
 - Verified: compared 0.5 and 0.6 line by line; type check and lint clean; unit tests 214 passed.
-- Open: contract section 7 says both repositories keep the example files in `docs/contract-examples/`. Only OndeVai's does (step A3-6 was dropped).
+- Open: contract section 7 says both repositories keep the example files in `docs/contract-examples/`. Only OndeVai's does (step A3-6 was dropped). Copied later the same day, see the next entry.
+
+## 2026-12-23: documents brought up to date for the integration report
+
+- Goal: make the documents in this repository agree with the integration report (Assignment 3).
+- Prompts: "it was only the one fail test. I have corrected the report. check it and then update all the docs in github so they are up to date".
+- Changed:
+  - `docs/A3_LIVE_CHECKS.md`: joint test of 15 Dec added (45 manual tests, 44 passed, 1 failed, as reported by Maduabuchi); the "Still to check" list replaced by the failed test.
+  - `docs/BUSINESS_RULES.md`: rules 1b, 6d, 8, 10a, 27, 30 and 31 were built but still marked as not built or not checked; rule 28 set to partly built because of the failed test.
+  - `docs/contract-examples/`: example files copied from OndeVai's repository, as contract section 7 says. No test reads them.
+  - SPEC.md step table, README.md, docs/CODE_MAP.md and docs/features/ondevai-integration.md.
+- Cause of the failed test: while an OndeVai account is connected, the Group screen shows only Disconnect, so a second account cannot be connected without disconnecting first. No code changed.
+- Verified: type check and lint clean; 214 unit, 15 integration and 14 end to end tests passed.
+- Open: rule 28 on the Group screen; the pending checks in `docs/E2E_CHECKLIST.md` (Assignment 2).

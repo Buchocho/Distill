@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "not_the_helper",
+    "message": "Only the helper who accepted this request can do this."
+  }
+}
