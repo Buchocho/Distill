@@ -651,3 +651,14 @@ One entry per build session. Evidence for the "LLM good practices" criterion.
   - SPEC.md rule 6, docs/BUSINESS_RULES.md, docs/CODE_MAP.md.
 - Verified: type check and lint clean; unit tests 214 passed (5 new). Not yet verified: a fresh reading of the tester's photo on the live app.
 - Known limit: a receipt short by an unrelated amount that happens to equal one item's discount would also be corrected; every price must be clear for this, and the person still sees each price before saving.
+
+## 2026-12-23: contract 0.6
+
+- Goal: hold the same contract as OndeVai before the integration report is submitted; this repository still had draft 0.5.
+- Prompts: Simeon's `API_CONTRACT.md` (0.6) and his answer on the 10 request limit, passed on by Maduabuchi.
+- Changed:
+  - `docs/API_CONTRACT.md` replaced by draft 0.6, identical to the file in OndeVai's repository.
+  - SPEC.md rule 40 names the limit; docs/CODE_MAP.md, docs/BUSINESS_RULES.md, docs/features/ondevai-integration.md and the comment in `src/server/db/schema.ts` point to 0.6.
+- The only new rule in 0.6 is at most 10 requests per guest session. Distill already refuses more with 400 `invalid_body` (`MAX_SESSION_REQUESTS` in `src/domain/guest.ts`, step A3-9), so no behaviour changed. OndeVai sends the request of the task page and the 9 most recently accepted.
+- Verified: compared 0.5 and 0.6 line by line; type check and lint clean; unit tests 214 passed.
+- Open: contract section 7 says both repositories keep the example files in `docs/contract-examples/`. Only OndeVai's does (step A3-6 was dropped).
