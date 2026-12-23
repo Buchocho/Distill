@@ -426,7 +426,7 @@ export const readings = pgTable(
 
 /* ---------------------------------------------------------------------------------------------
  * OndeVai integration (Assignment 3, SPEC.md rules 27 to 45). Field names and ids follow the
- * shared API contract with OndeVai (docs/API_CONTRACT.md, contract 0.5).
+ * shared API contract with OndeVai (docs/API_CONTRACT.md, contract 0.6).
  * ------------------------------------------------------------------------------------------- */
 
 /**

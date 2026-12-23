@@ -2,7 +2,7 @@
 
 Author: Maduabuchi Ogugua Dibiaezue
 Status: approved by Maduabuchi 10 Dec 2026 and applied to SPEC.md as rules 6c, 6d, 8c and 27 to 45 (section 9). The open questions in section 10 were approved with the proposed answers. DATA_MODEL.md gets the exact tables in build step A3-2.
-Sources: the handover notes of 9 Dec 2026 (Claude Docs) and the API contract (`docs/API_CONTRACT.md`, draft 0.5; Simeon's markdown file is the one both sides work from, the Google Doc is no longer used). The contract decides every field, endpoint and error code; this spec decides what Distill does and shows.
+Sources: the handover notes of 9 Dec 2026 (Claude Docs) and the API contract (`docs/API_CONTRACT.md`, draft 0.6; Simeon's markdown file is the one both sides work from, the Google Doc is no longer used). The contract decides every field, endpoint and error code; this spec decides what Distill does and shows.
 
 ## 1. Problem
 
